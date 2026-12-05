@@ -92,6 +92,7 @@ body{font-family:'Outfit',-apple-system,sans-serif;background:var(--bg);color:va
 .tb-btn svg{width:13px;height:13px;flex-shrink:0}
 #tb-theme{width:32px;height:32px;padding:0;justify-content:center}
 #tb-scroll-link{width:32px;height:32px;padding:0;justify-content:center}
+#tb-split-view{width:32px;height:32px;padding:0;justify-content:center}
 
 /* ── SIDEBAR ── */
 #sidebar{position:fixed;top:var(--tbh);left:0;bottom:0;width:var(--sbw);padding-right:7px;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;z-index:200;transform:translateX(-100%);transition:transform .2s cubic-bezier(.4,0,.2,1),visibility .2s;overflow:hidden;visibility:hidden}
@@ -209,7 +210,20 @@ body.drag-active #drop-overlay{display:flex}
 
 /* ── VIEW CONTAINER (normal flow, body scrolls) ── */
 #view-container{display:none}
-#view-container #doc-wrap{max-width:860px;margin:0 auto;padding:32px 32px 80px}
+#view-container .doc-wrap{margin:0 auto;padding:32px clamp(12px,5%,32px) 80px}
+#view-container:not(.split-view) #view-primary{position:relative;width:min(100%,var(--reading-width,860px));margin:0 auto}
+#reading-width-handle{position:absolute;inset:0 0 0 auto;width:8px;border-right:1px solid var(--border);cursor:col-resize;touch-action:none}
+#reading-width-handle:hover,#reading-width-handle:focus-visible,#reading-width-handle.dragging{background:var(--blue-glow);border-color:var(--blue)}
+body.reading-width-dragging{cursor:col-resize;user-select:none}
+#view-container.split-view{position:fixed;inset:var(--tbh) 0 0;display:flex}
+.split-view #reading-width-handle{display:none}
+body.sb-open #view-container.split-view{left:var(--sbw)}
+.split-view .reading-pane{flex:1;min-width:0;overflow:auto;overscroll-behavior:contain;border-top:2px solid transparent}
+.split-view .reading-pane.active{border-top-color:var(--blue)}
+.split-view .reading-pane:first-child{flex:0 0 calc((100% - 7px) * var(--view-split,.5))}
+#view-container.split-view .doc-wrap{padding:20px clamp(12px,5%,28px) 60px}
+#view-divider{width:7px;flex:none;background:var(--border);cursor:col-resize;touch-action:none}
+#view-divider:hover,#view-divider:focus-visible,#view-divider.dragging{background:var(--blue)}
 
 /* ── EDIT CONTAINER (fixed split pane) ── */
 #edit-container{--split-divider-width:5px;--split-pane-min:min(200px,calc((100% - var(--split-divider-width)) / 2));position:fixed;top:var(--tbh);left:0;right:0;bottom:0;display:none;flex-direction:row;background:var(--bg)}
@@ -232,25 +246,25 @@ body.sb-open #edit-container{left:var(--sbw)}
 #preview-pane #doc-wrap{max-width:none;padding:20px 28px 60px;margin:0}
 
 /* shared doc-meta */
-#doc-meta{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:11.5px;color:var(--text3);margin-bottom:20px;padding-bottom:12px;border-bottom:1px solid var(--border)}
+.doc-meta{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:11.5px;color:var(--text3);margin-bottom:20px;padding-bottom:12px;border-bottom:1px solid var(--border)}
 
 /* ── MARKDOWN OVERRIDES ── */
-#md-out.markdown-body{padding:0;background:transparent}
-#md-out.markdown-body pre,#md-out.markdown-body code,#md-out.markdown-body kbd{font-family:'JetBrains Mono','SFMono-Regular',Consolas,monospace !important}
+.doc-wrap .markdown-body{padding:0;background:transparent}
+.doc-wrap .markdown-body pre,.doc-wrap .markdown-body code,.doc-wrap .markdown-body kbd{font-family:'JetBrains Mono','SFMono-Regular',Consolas,monospace !important}
 .cb{border:1px solid var(--border2);border-radius:7px;overflow:hidden;margin:16px 0}
 .cb-bar{display:flex;align-items:center;justify-content:space-between;padding:5px 13px;background:var(--raised);border-bottom:1px solid var(--border)}
 .cb-lang{font-family:'Outfit',sans-serif;font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--text3)}
 .cb-copy{font-family:'Outfit',sans-serif;font-size:11px;font-weight:500;padding:3px 8px;border-radius:4px;border:1px solid var(--border2);background:transparent;color:var(--text3);cursor:pointer;transition:all .15s}
 .cb-copy:hover{background:var(--hover);color:var(--text);border-color:var(--border2)}
 .cb-copy.ok{color:var(--teal);border-color:var(--teal)}
-#md-out.markdown-body .cb pre{margin:0!important;border:none!important;border-radius:0!important}
-#md-out.markdown-body .cb pre code{padding:14px 16px!important;font-size:13px!important;line-height:1.65!important;display:block;background:transparent!important;border-radius:0!important}
+.doc-wrap .markdown-body .cb pre{margin:0!important;border:none!important;border-radius:0!important}
+.doc-wrap .markdown-body .cb pre code{padding:14px 16px!important;font-size:13px!important;line-height:1.65!important;display:block;background:transparent!important;border-radius:0!important}
 .cb-plain pre{background:var(--raised)!important}
 .cb-plain pre code{color:var(--text)!important;white-space:pre!important}
 .cb-code pre{background:transparent!important}
 .tbl-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:16px 0;border-radius:7px;border:1px solid var(--border2)}
-#md-out.markdown-body .tbl-wrap table{margin:0!important;border:none!important;border-radius:0!important;min-width:420px;width:100%}
-#md-out.markdown-body .tbl-wrap tr:last-child td{border-bottom:none!important}
+.doc-wrap .markdown-body .tbl-wrap table{margin:0!important;border:none!important;border-radius:0!important;min-width:420px;width:100%}
+.doc-wrap .markdown-body .tbl-wrap tr:last-child td{border-bottom:none!important}
 
 /* ── CODEMIRROR CUSTOM THEME: md-dark ── */
 .cm-s-md-dark.CodeMirror{background:var(--bg) !important;color:var(--text) !important;font-family:'JetBrains Mono','SFMono-Regular',Consolas,monospace !important;font-size:13px;line-height:1.75;height:100%;border:none}
@@ -281,6 +295,14 @@ body.sb-open #edit-container{left:var(--sbw)}
 
 /* ── PRINT ── */
 @media print{#toolbar,#sidebar,#progress-bar,#editor-pane,#resize-handle{display:none!important}body.sb-open #main{margin-left:0}#doc-wrap{max-width:100%;padding:0}.cb-bar{display:none}}
+@media print{
+  #view-container:not(.split-view) #view-primary{width:100%}
+  #view-container .doc-wrap{padding:0}
+  #view-container.split-view{position:static;display:block!important}
+  #view-container.split-view .reading-pane{overflow:visible;border:0}
+  #view-container.split-view .doc-wrap{max-width:none;padding:0}
+  #reading-width-handle,#view-divider,#view-secondary{display:none!important}
+}
 
 ::-webkit-scrollbar{width:12px;height:12px}
 ::-webkit-scrollbar-track{background:transparent}
@@ -320,6 +342,10 @@ body.sb-open #edit-container{left:var(--sbw)}
   <button class="tb-btn" id="tb-edit" style="display:none" title="Toggle split editor (Ctrl+E)">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
     Edit
+  </button>
+
+  <button class="tb-btn" id="tb-split-view" style="display:none" title="Split View" aria-label="Split View" aria-pressed="false" aria-controls="view-container">
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16M6 9h3m6 0h3M6 13h3m6 0h3"/></svg>
   </button>
 
   <button class="tb-btn" id="tb-scroll-link" style="display:none" title="Link editor and preview scrolling">
@@ -419,10 +445,15 @@ body.sb-open #edit-container{left:var(--sbw)}
 
   <!-- View mode (normal flow) -->
   <div id="view-container">
-    <div id="doc-wrap">
-      <div id="doc-meta"></div>
-      <article id="md-out" class="markdown-body"></article>
+    <div id="view-primary" class="reading-pane" role="region" aria-label="Primary document view">
+      <div id="doc-wrap" class="doc-wrap">
+        <div id="doc-meta" class="doc-meta"></div>
+        <article id="md-out" class="markdown-body"></article>
+      </div>
+      <div id="reading-width-handle" role="separator" tabindex="0" aria-label="Reading width" aria-orientation="vertical" aria-controls="doc-wrap" title="Drag to resize reading width. Double-click to reset."></div>
     </div>
+    <div id="view-divider" role="separator" tabindex="0" aria-label="Split View divider" aria-orientation="vertical" aria-controls="view-primary" aria-valuemin="20" aria-valuemax="80" aria-valuenow="50" title="Resize Split View" hidden></div>
+    <div id="view-secondary" class="reading-pane" role="region" aria-label="Second document view" tabindex="0" hidden></div>
   </div>
 </div>
 
@@ -606,6 +637,11 @@ const sbTocEmpty  = document.getElementById('sb-toc-empty');
 const dropZone    = document.getElementById('drop-zone');
 const dropTarget  = document.getElementById('drop-target');
 const viewContainer=document.getElementById('view-container');
+const viewPrimary=document.getElementById('view-primary');
+const readingWidthHandle=document.getElementById('reading-width-handle');
+const viewSecondary=document.getElementById('view-secondary');
+const viewDivider=document.getElementById('view-divider');
+const tbSplitView=document.getElementById('tb-split-view');
 const editContainer=document.getElementById('edit-container');
 const editorPane  = document.getElementById('editor-pane');
 const resizeHandle= document.getElementById('resize-handle');
@@ -698,6 +734,8 @@ async function isHandleInSidebar(handle){
 }
 async function clearCurrentSessionFile(){
   if(isEditing)exitEditMode();
+  setSplitView(false);
+  tbSplitView.style.display='none';
   clearTimeout(saveTimer);
   setDirty(false);
   currentFH=null;
@@ -711,7 +749,8 @@ async function clearCurrentSessionFile(){
   viewContainer.style.display='none';
   mdOut.innerHTML='';
   docMeta.innerHTML='';
-  setTabCount(1,0);
+  clearTimeout(previewTimer);
+  buildTOCPanel();
   try{
     const db=await getDB();
     const tx=db.transaction(STORE_NAME,'readwrite');
@@ -1244,50 +1283,284 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')hideFileContextMenu(
 window.addEventListener('blur',hideFileContextMenu);
 
 let tocHeadings=[];
+const outlineSelector='h2,h3,h4';
 function buildTOCPanel(){
   sbToc.innerHTML='';
-  tocHeadings=Array.from(mdOut.querySelectorAll('h2,h3,h4'));
+  tocHeadings=Array.from(mdOut.querySelectorAll(outlineSelector));
   setTabCount(1,currentMd?tocHeadings.length:0);
   if(tocHeadings.length===0){sbTocEmpty.style.display='block';return;}
   sbTocEmpty.style.display='none';
-  tocHeadings.forEach(h=>{
+  tocHeadings.forEach((h,index)=>{
     const a=document.createElement('a');
     a.href='#'+h.id; a.className='toc-link toc-'+h.tagName.toLowerCase();
     a.textContent=h.textContent; a.title=h.textContent;
-    a.addEventListener('click',e=>{e.preventDefault();h.scrollIntoView({behavior:'smooth'});});
+    a.addEventListener('click',e=>{
+      e.preventDefault();
+      const heading=activeReadingPane===viewSecondary?secondaryHeadings[index]:h;
+      if(heading)scrollToReadingTarget(heading,readingScroller());
+    });
     sbToc.appendChild(a);
   });
+  onScroll();
 }
 
 // Scroll handler
-const scrollTarget=()=>isEditing?previewPane:window;
+function readingScroller(){
+  if(isEditing)return previewPane;
+  return splitViewOpen?activeReadingPane:window;
+}
 function onScroll(){
-  if(!isEditing){
-    const st=window.scrollY;
-    const dh=document.documentElement.scrollHeight-window.innerHeight;
-    progressBar.style.width=dh>0?(st/dh*100)+'%':'0%';
-  }
+  const scroller=readingScroller();
+  const root=document.documentElement;
+  const st=scroller===window?window.scrollY:scroller.scrollTop;
+  const dh=scroller===window?root.scrollHeight-window.innerHeight:scroller.scrollHeight-scroller.clientHeight;
+  progressBar.style.width=dh>0?(st/dh*100)+'%':'0%';
   if(sidebarTab!=='toc'||tocHeadings.length===0)return;
-  let current=null;
-  const scrollTop=isEditing?previewPane.scrollTop:window.scrollY;
-  tocHeadings.forEach(h=>{
-    const rect=h.getBoundingClientRect();
-    const top=isEditing?rect.top-48:rect.top; // approx
-    if(top<80)current=h;
+  let current=-1;
+  const headings=activeReadingPane===viewSecondary?secondaryHeadings:tocHeadings;
+  const threshold=readingViewportTop(scroller)+32;
+  headings.forEach((h,index)=>{
+    if(h.getBoundingClientRect().top<threshold)current=index;
   });
-  sbToc.querySelectorAll('.toc-link').forEach(a=>{
-    a.classList.toggle('active',current&&a.getAttribute('href')==='#'+current.id);
+  sbToc.querySelectorAll('.toc-link').forEach((a,index)=>{
+    a.classList.toggle('active',index===current);
   });
 }
 window.addEventListener('scroll',onScroll,{passive:true});
 previewPane.addEventListener('scroll',()=>{
   if(!isEditing)return;
-  const st=previewPane.scrollTop;
-  const dh=previewPane.scrollHeight-previewPane.clientHeight;
-  progressBar.style.width=dh>0?(st/dh*100)+'%':'0%';
   syncScrollFromPreview();
   onScroll();
 },{passive:true});
+
+// ── Split reading view ──────────────────────────────────────
+const toolbar=document.getElementById('toolbar');
+let splitViewOpen=false;
+let activeReadingPane=viewPrimary;
+let secondaryHeadings=[];
+const readingScrollTops=new Map();
+
+function readingViewportTop(scroller){
+  return scroller===window?toolbar.getBoundingClientRect().bottom:
+    scroller.getBoundingClientRect().top+scroller.clientTop;
+}
+
+function scrollToReadingTarget(target,scroller,offset=0,behavior='smooth'){
+  const scrollTop=scroller===window?window.scrollY:scroller.scrollTop;
+  const top=scrollTop+target.getBoundingClientRect().top-readingViewportTop(scroller)+offset;
+  scroller.scrollTo({top,behavior});
+}
+
+function captureReadingPosition(scroller,article){
+  if((scroller===window?window.scrollY:scroller.scrollTop)<=1)return null;
+  const viewportTop=readingViewportTop(scroller);
+  // Keep the same block in view even when narrower columns rewrap the text.
+  let position=null;
+  for(const [index,block] of Array.from(article.children).entries()){
+    const {top,height}=block.getBoundingClientRect();
+    if(top>viewportTop)break;
+    if(height>0)position={index,fraction:(viewportTop-top)/height};
+  }
+  return position;
+}
+
+function restoreReadingPosition(scroller,article,position){
+  const block=position&&article.children[position.index];
+  if(block){
+    scrollToReadingTarget(block,scroller,block.getBoundingClientRect().height*position.fraction,'instant');
+  }else{
+    scroller.scrollTo({top:0,behavior:'instant'});
+  }
+}
+
+function renderSecondView(){
+  const copy=docWrap.cloneNode(true);
+  copy.removeAttribute('id');
+  copy.querySelector('.doc-meta').removeAttribute('id');
+  const article=copy.querySelector('article');
+  article.removeAttribute('id');
+  viewSecondary.replaceChildren();
+  const secondaryTargets=new Map();
+  // Keep fragment IDs unique while retaining a lookup by the original ID.
+  let nextId=0;
+  for(const element of article.querySelectorAll('[id]')){
+    secondaryTargets.set(element.id,element);
+    let id;
+    do{
+      nextId++;
+      id='split-view-target-'+nextId;
+    }while(document.getElementById(id));
+    element.id=id;
+  }
+  for(const link of article.querySelectorAll('a[href^="#"]')){
+    const target=secondaryTargets.get(fragmentId(link.hash));
+    if(target)link.hash=target.id;
+  }
+  secondaryHeadings=Array.from(article.querySelectorAll(outlineSelector));
+  viewSecondary.appendChild(copy);
+}
+
+function activateReadingPane(pane){
+  activeReadingPane=pane;
+  viewPrimary.classList.toggle('active',pane===viewPrimary);
+  viewSecondary.classList.toggle('active',pane===viewSecondary);
+  onScroll();
+}
+
+function setSplitView(open){
+  if(open===splitViewOpen||(open&&(isEditing||dropZone.style.display!=='none')))return;
+  const scroller=readingScroller();
+  const article=scroller===viewSecondary?viewSecondary.querySelector('article'):mdOut;
+  const position=captureReadingPosition(scroller,article);
+  splitViewOpen=open;
+  viewContainer.classList.toggle('split-view',open);
+  viewContainer.style.display=open?'flex':'block';
+  viewPrimary.tabIndex=open?0:-1;
+  viewSecondary.hidden=!open;
+  viewDivider.hidden=!open;
+  tbSplitView.classList.toggle('on',open);
+  tbSplitView.setAttribute('aria-pressed',String(open));
+  tbSplitView.title=open?'Close Split View':'Split View';
+  if(open){
+    renderSecondView();
+    restoreReadingPosition(viewPrimary,mdOut,position);
+    restoreReadingPosition(viewSecondary,viewSecondary.querySelector('article'),position);
+    rememberReadingScrollTops();
+  }else{
+    viewSecondary.replaceChildren();
+    secondaryHeadings=[];
+    readingScrollTops.clear();
+    restoreReadingPosition(window,mdOut,position);
+  }
+  activateReadingPane(viewPrimary);
+}
+
+function fragmentId(fragment){
+  try{return decodeURIComponent(fragment.slice(1));}
+  catch{return fragment.slice(1);}
+}
+
+function rememberReadingScrollTops(){
+  readingScrollTops.set(viewPrimary,viewPrimary.scrollTop);
+  readingScrollTops.set(viewSecondary,viewSecondary.scrollTop);
+}
+
+for(const pane of [viewPrimary,viewSecondary]){
+  for(const event of ['pointerdown','focusin','wheel','keydown']){
+    pane.addEventListener(event,()=>{
+      if(splitViewOpen&&pane!==activeReadingPane)activateReadingPane(pane);
+    },{passive:true});
+  }
+  pane.addEventListener('scroll',()=>{
+    if(!splitViewOpen||readingScrollTops.get(pane)===pane.scrollTop)return;
+    readingScrollTops.set(pane,pane.scrollTop);
+    if(pane===activeReadingPane)onScroll();
+    else activateReadingPane(pane);
+  },{passive:true});
+  pane.addEventListener('click',e=>{
+    if(!splitViewOpen||e.defaultPrevented||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+    const link=e.target.closest('a[href^="#"]');
+    if(!link)return;
+    const target=document.getElementById(fragmentId(link.hash));
+    if(target&&pane.contains(target)){
+      e.preventDefault();
+      activateReadingPane(pane);
+      scrollToReadingTarget(target,pane);
+    }
+  });
+}
+tbSplitView.addEventListener('click',()=>setSplitView(!splitViewOpen));
+
+function resizeReadingSplit(percent){
+  const value=Math.round(Math.max(20,Math.min(percent,80)));
+  viewContainer.style.setProperty('--view-split',value/100);
+  viewDivider.setAttribute('aria-valuenow',value);
+}
+viewDivider.addEventListener('pointerdown',e=>{
+  if(e.button!==0)return;
+  e.preventDefault();
+  viewDivider.setPointerCapture(e.pointerId);
+  viewDivider.classList.add('dragging');
+});
+viewDivider.addEventListener('pointermove',e=>{
+  if(!viewDivider.hasPointerCapture(e.pointerId))return;
+  const bounds=viewContainer.getBoundingClientRect();
+  const availableWidth=bounds.width-viewDivider.offsetWidth;
+  resizeReadingSplit((e.clientX-bounds.left-viewDivider.offsetWidth/2)/availableWidth*100);
+});
+viewDivider.addEventListener('lostpointercapture',()=>viewDivider.classList.remove('dragging'));
+viewDivider.addEventListener('keydown',e=>{
+  const value=Number(viewDivider.getAttribute('aria-valuenow'));
+  const sizes={ArrowLeft:value-5,ArrowRight:value+5,Home:20,End:80};
+  if(!Object.hasOwn(sizes,e.key))return;
+  e.preventDefault();
+  resizeReadingSplit(sizes[e.key]);
+});
+
+// ── Single-view reading width ───────────────────────────────
+let readingWidthDrag=null;
+
+function readingWidthBounds(){
+  const max=viewContainer.clientWidth;
+  return {min:Math.min(360,max),max};
+}
+
+function updateReadingWidthHandle(){
+  if(splitViewOpen||viewContainer.clientWidth===0)return;
+  const {min,max}=readingWidthBounds();
+  const width=viewPrimary.offsetWidth;
+  readingWidthHandle.setAttribute('aria-valuemin',min);
+  readingWidthHandle.setAttribute('aria-valuemax',max);
+  readingWidthHandle.setAttribute('aria-valuenow',width);
+  readingWidthHandle.setAttribute('aria-valuetext',width+' pixels');
+}
+
+function resizeReadingWidth(width,position=captureReadingPosition(window,mdOut)){
+  if(width===null){
+    viewContainer.style.removeProperty('--reading-width');
+  }else{
+    const {min,max}=readingWidthBounds();
+    const clamped=Math.max(min,Math.min(Math.round(width),max));
+    viewContainer.style.setProperty('--reading-width',clamped+'px');
+  }
+  updateReadingWidthHandle();
+  restoreReadingPosition(window,mdOut,position);
+}
+
+readingWidthHandle.addEventListener('pointerdown',e=>{
+  if(e.button!==0||readingWidthDrag)return;
+  readingWidthDrag={
+    id:e.pointerId,
+    startX:e.clientX,
+    width:viewPrimary.offsetWidth,
+    position:captureReadingPosition(window,mdOut)
+  };
+  readingWidthHandle.setPointerCapture(e.pointerId);
+  readingWidthHandle.classList.add('dragging');
+  bodyEl.classList.add('reading-width-dragging');
+  e.preventDefault();
+});
+readingWidthHandle.addEventListener('pointermove',e=>{
+  const drag=readingWidthDrag;
+  if(drag?.id!==e.pointerId)return;
+  // The centered document expands equally from both edges.
+  resizeReadingWidth(drag.width+2*(e.clientX-drag.startX),drag.position);
+});
+readingWidthHandle.addEventListener('lostpointercapture',()=>{
+  readingWidthDrag=null;
+  readingWidthHandle.classList.remove('dragging');
+  bodyEl.classList.remove('reading-width-dragging');
+});
+readingWidthHandle.addEventListener('dblclick',()=>resizeReadingWidth(null));
+readingWidthHandle.addEventListener('keydown',e=>{
+  const width=viewPrimary.offsetWidth;
+  const {min,max}=readingWidthBounds();
+  const sizes={ArrowLeft:width-40,ArrowRight:width+40,Home:min,End:max,Enter:null};
+  if(!Object.hasOwn(sizes,e.key))return;
+  e.preventDefault();
+  resizeReadingWidth(sizes[e.key]);
+});
+new ResizeObserver(updateReadingWidthHandle).observe(viewPrimary);
 
 function sourceHeadingLines(){
   const lines=cmEditor?cmEditor.getValue().split(/\r?\n/):currentMd.split(/\r?\n/);
@@ -1446,11 +1719,23 @@ function render(md,filename){
   const hCount=mdOut.querySelectorAll('h1,h2,h3,h4').length;
   docMeta.innerHTML=`<span>📄 ${esc(currentName)}</span><span>~${words.toLocaleString()} words</span><span>${readMin} min read</span>${hCount?`<span>${hCount} sections</span>`:''}`;
   dropZone.style.display='none';
-  if(!isEditing) viewContainer.style.display='block';
+  if(!isEditing){
+    viewContainer.style.display=splitViewOpen?'flex':'block';
+    tbSplitView.style.display='';
+  }
   tbFile.textContent=currentName;
   ['tb-copy-html','tb-export','tb-print','tb-edit'].forEach(id=>{const el=document.getElementById(id);if(el)el.style.display='';});
   setTabCount(1,hCount);
-  window.scrollTo(0,0);
+  if(splitViewOpen){
+    renderSecondView();
+    viewPrimary.scrollTop=0;
+    viewSecondary.scrollTop=0;
+    rememberReadingScrollTops();
+    activateReadingPane(viewPrimary);
+  }else{
+    window.scrollTo(0,0);
+    onScroll();
+  }
 }
 
 // ── Edit mode ───────────────────────────────────────────────
@@ -1483,6 +1768,8 @@ function initCodeMirror(){
 
 function enterEditMode(){
   initCodeMirror();
+  setSplitView(false);
+  tbSplitView.style.display='none';
   // Move doc-wrap into preview pane
   previewPane.appendChild(docWrap);
   viewContainer.style.display='none';
@@ -1500,8 +1787,8 @@ function enterEditMode(){
 }
 
 function exitEditMode(){
-  // Move doc-wrap back to view-container
-  viewContainer.appendChild(docWrap);
+  clearTimeout(previewTimer);
+  viewPrimary.appendChild(docWrap);
   editContainer.classList.remove('active');
   viewContainer.style.display='block';
   isEditing=false;

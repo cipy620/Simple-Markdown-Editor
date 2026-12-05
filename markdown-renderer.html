@@ -94,8 +94,11 @@ body{font-family:'Outfit',-apple-system,sans-serif;background:var(--bg);color:va
 #tb-scroll-link{width:32px;height:32px;padding:0;justify-content:center}
 
 /* ── SIDEBAR ── */
-#sidebar{position:fixed;top:var(--tbh);left:0;bottom:0;width:var(--sbw);background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;z-index:200;transform:translateX(-100%);transition:transform .2s cubic-bezier(.4,0,.2,1);overflow:hidden}
-#sidebar.open{transform:translateX(0)}
+#sidebar{position:fixed;top:var(--tbh);left:0;bottom:0;width:var(--sbw);padding-right:7px;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;z-index:200;transform:translateX(-100%);transition:transform .2s cubic-bezier(.4,0,.2,1),visibility .2s;overflow:hidden;visibility:hidden}
+#sidebar.open{transform:translateX(0);visibility:visible}
+#sb-resize-handle{position:absolute;top:0;right:0;bottom:0;width:7px;cursor:col-resize;touch-action:none;border-left:1px solid var(--border)}
+#sb-resize-handle:hover,#sb-resize-handle:focus-visible,body.sb-resizing #sb-resize-handle{background:var(--blue)}
+body.sb-resizing{cursor:col-resize;user-select:none}
 #sb-tabs{display:flex;border-bottom:1px solid var(--border);flex-shrink:0;background:var(--raised)}
 .sb-tab{flex:1;padding:9px 0;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--text3);background:transparent;border:none;cursor:pointer;transition:color .15s,background .15s;border-bottom:2px solid transparent}
 .sb-tab:hover{color:var(--text2);background:var(--hover)}
@@ -109,9 +112,8 @@ body{font-family:'Outfit',-apple-system,sans-serif;background:var(--bg);color:va
 #sb-add-dir{color:var(--blue)}
 #sb-add-dir:hover{background:var(--blue-glow);color:var(--blue)}
 #sb-no-fsa{display:none;margin:8px;padding:8px 10px;background:rgba(245,192,99,.06);border:1px solid rgba(245,192,99,.2);border-radius:6px;font-size:11.5px;color:var(--amber);line-height:1.55}
-#sb-body{flex:1;overflow-y:auto;overflow-x:hidden;padding:3px 0}
-#sb-body::-webkit-scrollbar{width:11px}
-#sb-body::-webkit-scrollbar-thumb{background:var(--border2);border-radius:6px;border:3px solid transparent;background-clip:content-box}
+#sb-panel-files,#sb-panel-toc{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain}
+#sb-body{padding:3px 0}
 #sb-empty{display:none;flex-direction:column;align-items:center;justify-content:center;padding:36px 16px;gap:10px;color:var(--text3);font-size:13px;text-align:center;line-height:1.6}
 #sb-empty svg{width:34px;height:34px;opacity:.35}
 #sb-empty strong{color:var(--text2);font-weight:500}
@@ -152,6 +154,7 @@ body{font-family:'Outfit',-apple-system,sans-serif;background:var(--bg);color:va
 .file-row:hover .file-remove{opacity:1}
 .file-item{display:flex;align-items:center;gap:7px;padding:4px 5px 4px 28px;font-family:'Outfit',sans-serif;font-size:12px;font-weight:400;color:var(--text2);background:none;border:none;cursor:pointer;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:4px;min-width:0;flex:1;transition:color .1s}
 .file-item::before{content:'';width:4px;height:4px;border-radius:50%;background:var(--border2);flex-shrink:0;transition:background .1s}
+.file-label{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .file-item:hover{color:var(--text)}
 .file-item:hover::before{background:var(--text3)}
 .file-item.active{background:var(--blue-glow);color:var(--blue);font-weight:500}
@@ -179,6 +182,7 @@ body{font-family:'Outfit',-apple-system,sans-serif;background:var(--bg);color:va
 /* ── MAIN LAYOUT ── */
 #main{padding-top:var(--tbh);transition:margin-left .2s cubic-bezier(.4,0,.2,1)}
 body.sb-open #main{margin-left:var(--sbw)}
+body.sb-resizing #main{transition:none}
 
 /* ── LANDING ── */
 #drop-zone{max-width:580px;margin:60px auto;padding:0 24px}
@@ -208,10 +212,10 @@ body.drag-active #drop-overlay{display:flex}
 #view-container #doc-wrap{max-width:860px;margin:0 auto;padding:32px 32px 80px}
 
 /* ── EDIT CONTAINER (fixed split pane) ── */
-#edit-container{position:fixed;top:var(--tbh);left:0;right:0;bottom:0;display:none;flex-direction:row;background:var(--bg)}
+#edit-container{--split-divider-width:5px;--split-pane-min:min(200px,calc((100% - var(--split-divider-width)) / 2));position:fixed;top:var(--tbh);left:0;right:0;bottom:0;display:none;flex-direction:row;background:var(--bg)}
 body.sb-open #edit-container{left:var(--sbw)}
 #edit-container.active{display:flex !important}
-#editor-pane{display:flex;flex-direction:column;width:50%;min-width:200px;max-width:calc(100% - 200px);border-right:1px solid var(--border);overflow:hidden;background:var(--bg);flex-shrink:0}
+#editor-pane{display:flex;flex-direction:column;width:50%;min-width:var(--split-pane-min);max-width:calc(100% - var(--split-pane-min) - var(--split-divider-width));border-right:1px solid var(--border);overflow:hidden;background:var(--bg);flex-shrink:0}
 #editor-header{height:32px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;background:var(--surface);border-bottom:1px solid var(--border);flex-shrink:0;gap:10px}
 #editor-fname{font-size:12px;font-weight:500;color:var(--text2);font-family:'JetBrains Mono',monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
 #save-status{font-size:11px;font-weight:500;white-space:nowrap;flex-shrink:0}
@@ -220,9 +224,9 @@ body.sb-open #edit-container{left:var(--sbw)}
 #save-status.saved{color:var(--green)}
 #save-status.readonly{color:var(--text3)}
 #cm-wrap{flex:1;overflow:hidden}
-#resize-handle{width:5px;background:var(--border);cursor:col-resize;flex-shrink:0;transition:background .15s;position:relative;z-index:1}
+#resize-handle{width:var(--split-divider-width);background:var(--border);cursor:col-resize;flex-shrink:0;transition:background .15s;position:relative;z-index:1}
 #resize-handle:hover,#resize-handle.dragging{background:var(--blue)}
-#preview-pane{flex:1;overflow-y:auto;min-width:200px;background:var(--bg)}
+#preview-pane{flex:1;overflow-y:auto;min-width:var(--split-pane-min);background:var(--bg)}
 #preview-pane::-webkit-scrollbar{width:12px}
 #preview-pane::-webkit-scrollbar-thumb{background:var(--border2);border-radius:6px;border:3px solid transparent;background-clip:content-box}
 #preview-pane #doc-wrap{max-width:none;padding:20px 28px 60px;margin:0}
@@ -389,6 +393,7 @@ body.sb-open #edit-container{left:var(--sbw)}
     <div id="sb-toc"></div>
     <div id="sb-toc-empty">Open a file with headings<br>to see its outline here.</div>
   </div>
+  <div id="sb-resize-handle" role="separator" tabindex="0" aria-label="Sidebar width" aria-orientation="vertical" title="Resize sidebar"></div>
 </div>
 
 <!-- ══ MAIN ══ -->
@@ -591,6 +596,7 @@ const fsaOK = 'showDirectoryPicker' in window && 'getAsFileSystemHandle' in Data
 const htmlEl      = document.documentElement;
 const bodyEl      = document.body;
 const sidebar     = document.getElementById('sidebar');
+const sbResizeHandle=document.getElementById('sb-resize-handle');
 const sbBody      = document.getElementById('sb-body');
 const sbEmpty     = document.getElementById('sb-empty');
 const sbPanelFiles= document.getElementById('sb-panel-files');
@@ -638,7 +644,6 @@ function setSidebar(open){
   sidebar.classList.toggle('open',open);
   bodyEl.classList.toggle('sb-open',open);
   document.getElementById('tb-sidebar-toggle').classList.toggle('active',open);
-  if(cmEditor) setTimeout(()=>cmEditor.refresh(),220);
 }
 document.getElementById('tb-sidebar-toggle').addEventListener('click',()=>setSidebar(!sidebarOpen));
 
@@ -928,9 +933,9 @@ async function openFromHandle(fh,dirH){
       editorFname.textContent=currentName;
       updateSaveUI();
       cmEditor.scrollTo(null,0);
-  previewPane.scrollTop=0;
-  setScrollLinked(scrollLinkedPref);
-  setTimeout(()=>{cmEditor.refresh();invalidateScrollAnchors();syncScrollFromEditor();},50);
+      previewPane.scrollTop=0;
+      setScrollLinked(scrollLinkedPref);
+      setTimeout(()=>{cmEditor.refresh();invalidateScrollAnchors();syncScrollFromEditor();},50);
     }
     renderFilesSidebar();
     document.getElementById('tb-refresh').style.display='';
@@ -1159,7 +1164,11 @@ function renderFilesSidebar(){
           const btn=document.createElement('button');
           btn.className='file-item';
           if(currentFH===f.handle) btn.classList.add('active');
-          btn.textContent=f.name; btn.title=fileLocationLabel(g,f);
+          const label=document.createElement('span');
+          label.className='file-label';
+          label.textContent=f.name;
+          btn.appendChild(label);
+          btn.title=fileLocationLabel(g,f);
           btn.addEventListener('click',()=>openFromHandle(f.handle,g.handle));
           btn.addEventListener('contextmenu',e=>showFileContextMenu(e,g,f));
           const rm=document.createElement('button');
@@ -1641,7 +1650,65 @@ document.getElementById('editor-redo').addEventListener('click',()=>{
   }
 });
 
-// ── Resize handle ───────────────────────────────────────────
+// ── Sidebar resize ──────────────────────────────────────────
+let preferredSidebarWidth=parseFloat(getComputedStyle(sidebar).width);
+let sidebarDrag=null;
+
+function sidebarWidthLimits(){
+  const viewportWidth=document.documentElement.clientWidth;
+  // Keep space for both document panes when the viewport allows it.
+  const max=Math.max(Math.floor(viewportWidth*.45),viewportWidth-405);
+  return {min:Math.min(180,max),max};
+}
+
+function applySidebarWidth(){
+  const {min,max}=sidebarWidthLimits();
+  const width=Math.max(min,Math.min(preferredSidebarWidth,max));
+  htmlEl.style.setProperty('--sbw',width+'px');
+  sbResizeHandle.setAttribute('aria-valuemin',min);
+  sbResizeHandle.setAttribute('aria-valuemax',max);
+  sbResizeHandle.setAttribute('aria-valuenow',width);
+}
+
+function resizeSidebar(width){
+  const {min,max}=sidebarWidthLimits();
+  preferredSidebarWidth=Math.max(min,Math.min(Math.round(width),max));
+  applySidebarWidth();
+}
+
+sbResizeHandle.addEventListener('pointerdown',e=>{
+  if(e.button!==0||sidebarDrag)return;
+  sidebarDrag={id:e.pointerId,startX:e.clientX,width:sidebar.getBoundingClientRect().width};
+  sbResizeHandle.setPointerCapture(e.pointerId);
+  bodyEl.classList.add('sb-resizing');
+  e.preventDefault();
+});
+sbResizeHandle.addEventListener('pointermove',e=>{
+  if(sidebarDrag?.id!==e.pointerId)return;
+  resizeSidebar(sidebarDrag.width+e.clientX-sidebarDrag.startX);
+});
+sbResizeHandle.addEventListener('lostpointercapture',()=>{
+  sidebarDrag=null;
+  bodyEl.classList.remove('sb-resizing');
+});
+sbResizeHandle.addEventListener('keydown',e=>{
+  const width=sidebar.getBoundingClientRect().width;
+  const {min,max}=sidebarWidthLimits();
+  const sizes={ArrowLeft:width-20,ArrowRight:width+20,Home:min,End:max};
+  if(!Object.hasOwn(sizes,e.key))return;
+  e.preventDefault();
+  resizeSidebar(sizes[e.key]);
+});
+window.addEventListener('resize',applySidebarWidth);
+applySidebarWidth();
+
+new ResizeObserver(()=>{
+  if(!isEditing||!cmEditor)return;
+  cmEditor.refresh();
+  invalidateScrollAnchors();
+}).observe(editContainer);
+
+// ── Editor resize ───────────────────────────────────────────
 resizeHandle.addEventListener('mousedown',e=>{
   isResizing=true;
   resizeStartX=e.clientX;
@@ -1654,13 +1721,10 @@ resizeHandle.addEventListener('mousedown',e=>{
 document.addEventListener('mousemove',e=>{
   if(!isResizing)return;
   const dx=e.clientX-resizeStartX;
-  const sbOffset=sidebarOpen?258:0;
-  const avail=window.innerWidth-sbOffset-10;
-  const newW=Math.max(200,Math.min(editorStartW+dx,avail-200));
-  editorPane.style.width=newW+'px';
-  editorPane.style.flex='none';
-  invalidateScrollAnchors();
+  // The editor pane's CSS limits account for the sidebar and divider.
+  editorPane.style.width=Math.max(0,editorStartW+dx)+'px';
   cmEditor&&cmEditor.refresh();
+  invalidateScrollAnchors();
 });
 document.addEventListener('mouseup',()=>{
   if(!isResizing)return;

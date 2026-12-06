@@ -1,0 +1,22 @@
+<Window x:Class="MDFileEditor.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wv="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        Title="MD File Editor" Width="1080" Height="720"
+        MinWidth="360" MinHeight="260" WindowStartupLocation="CenterScreen"
+        ContentRendered="InitializePreview">
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Padding="12,8" BorderThickness="0,0,0,1"
+                BorderBrush="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Padding="12,4" Content="_Licenses" Click="ShowLicenses" />
+                <TextBlock x:Name="RuntimeStatus" VerticalAlignment="Center" TextWrapping="Wrap"
+                           Margin="0,0,12,0" Text="Starting WebView2..." AutomationProperties.LiveSetting="Polite" />
+            </DockPanel>
+        </Border>
+        <Grid>
+            <wv:WebView2 x:Name="Preview" Visibility="Hidden" />
+            <TextBlock x:Name="StartupError" Margin="24" TextWrapping="Wrap" Visibility="Collapsed" />
+        </Grid>
+    </DockPanel>
+</Window>

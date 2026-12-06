@@ -1,33 +1,34 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark" data-color-mode="dark" data-light-theme="light" data-dark-theme="dark">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Markdown Renderer</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2310131e'/%3E%3Cpath d='M18 12h20l10 10v30H18z' fill='%23171b29' stroke='%234f9eff' stroke-width='3'/%3E%3Cpath d='M38 12v12h10' fill='none' stroke='%234f9eff' stroke-width='3'/%3E%3Cpath d='M23 42V29l6 8 6-8v13M39 42V29h2.5a6.5 6.5 0 0 1 0 13H39z' fill='none' stroke='%23d8e0f5' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link data-web-only rel="preconnect" href="https://fonts.googleapis.com">
+<link data-web-only rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link data-web-only href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 
 <!-- CodeMirror 5 -->
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/markdown/markdown.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/continuelist.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/lib/codemirror.css" integrity="sha384-bsaAhvdduZPAwUb7RRLRvDgtEtOsggrgjkr/EjPO1i/vdoi+DmdLaG79UOt6M5hD" crossorigin="anonymous">
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/lib/codemirror.js" integrity="sha384-YbR2n4zUtdAz2YuqQsJFpjrgTl5SPEm0NG+y8/y3R63tAWTA3O7TOyIWyYYcqUqU" crossorigin="anonymous"></script>
 
 <!-- GitHub Markdown CSS -->
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/github-markdown-css/5.5.1/github-markdown.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/github-markdown-css@5.5.1/github-markdown-dark.css" integrity="sha384-7kLxZXax7DhezxjpSqH13QX4VIrQqiJNQfdb16B+7+GB2sFHVDbb9ZlKP+Gk1m90" crossorigin="anonymous" id="markdown-dark">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/github-markdown-css@5.5.1/github-markdown-light.css" integrity="sha384-UsV1LyV5CYCcRwXp2nJKdLtqfLJ9rX9ABWZ2lufEGTcLAfsLZNv8WuPBjCnATe7E" crossorigin="anonymous" id="markdown-light" disabled>
 <!-- Highlight.js -->
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" id="hljs-dark">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" id="hljs-light" disabled>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.6/marked.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.9.0/styles/github-dark.min.css" integrity="sha384-wH75j6z1lH97ZOpMOInqhgKzFkAInZPPSPlZpYKYTOqsaizPvhQZmAtLcPKXpLyH" crossorigin="anonymous" id="hljs-dark">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.9.0/styles/github.min.css" integrity="sha384-eFTL69TLRZTkNfYZOLM+G04821K1qZao/4QLJbet1pP4tcF+fdXq/9CdqAbWRl/L" crossorigin="anonymous" id="hljs-light" disabled>
+<script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.9.0/highlight.min.js" integrity="sha384-F/bZzf7p3Joyp5psL90p/p89AZJsndkSoGwRpXcZhleCWhd8SnRuoYo4d0yirjJp" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked@9.1.6/marked.min.js" integrity="sha384-odPBjvtXVM/5hOYIr3A1dB+flh0c3wAT3bSesIOqEGmyUA4JoKf/YTWy0XKOYAY7" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.5.1/dist/purify.min.js" integrity="sha384-0wW2WsM7JTc/TTsxe+kNSzU+dvZH64ADzDeTAofsegjyZ0zHFqR13c2PNlRYidAV" crossorigin="anonymous"></script>
 
 <style>
 /* ═══════════════════════════════════════
    DESIGN SYSTEM — Deep Space / Obsidian
 ═══════════════════════════════════════ */
 :root {
+  color-scheme: only dark;
   --bg:        #0b0d13;
   --surface:   #10131e;
   --raised:    #171b29;
@@ -37,7 +38,7 @@
   --border2:   #2e3458;
   --text:      #d8e0f5;
   --text2:     #7480a2;
-  --text3:     #3c4463;
+  --text3:     #8894b2;
   --blue:      #4f9eff;
   --blue-dim:  #2a6eca;
   --blue-glow: rgba(79,158,255,.14);
@@ -50,6 +51,7 @@
   --tbh:       48px;
 }
 [data-theme="light"] {
+  color-scheme: only light;
   --bg:        #f2f4fb;
   --surface:   #ffffff;
   --raised:    #e8ecf8;
@@ -59,7 +61,7 @@
   --border2:   #b0bcd8;
   --text:      #131828;
   --text2:     #4a5270;
-  --text3:     #9aa0bc;
+  --text3:     #5d6782;
   --blue:      #2265d8;
   --blue-dim:  #1a4ea0;
   --blue-glow: rgba(34,101,216,.1);
@@ -249,7 +251,7 @@ body.sb-open #edit-container{left:var(--sbw)}
 .doc-meta{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:11.5px;color:var(--text3);margin-bottom:20px;padding-bottom:12px;border-bottom:1px solid var(--border)}
 
 /* ── MARKDOWN OVERRIDES ── */
-.doc-wrap .markdown-body{padding:0;background:transparent}
+.doc-wrap .markdown-body{padding:0;background:transparent;color-scheme:inherit}
 .doc-wrap .markdown-body pre,.doc-wrap .markdown-body code,.doc-wrap .markdown-body kbd{font-family:'JetBrains Mono','SFMono-Regular',Consolas,monospace !important}
 .cb{border:1px solid var(--border2);border-radius:7px;overflow:hidden;margin:16px 0}
 .cb-bar{display:flex;align-items:center;justify-content:space-between;padding:5px 13px;background:var(--raised);border-bottom:1px solid var(--border)}
@@ -261,7 +263,7 @@ body.sb-open #edit-container{left:var(--sbw)}
 .doc-wrap .markdown-body .cb pre code{padding:14px 16px!important;font-size:13px!important;line-height:1.65!important;display:block;background:transparent!important;border-radius:0!important}
 .cb-plain pre{background:var(--raised)!important}
 .cb-plain pre code{color:var(--text)!important;white-space:pre!important}
-.cb-code pre{background:transparent!important}
+.cb-code pre{background:var(--surface)!important}
 .tbl-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:16px 0;border-radius:7px;border:1px solid var(--border2)}
 .doc-wrap .markdown-body .tbl-wrap table{margin:0!important;border:none!important;border-radius:0!important;min-width:420px;width:100%}
 .doc-wrap .markdown-body .tbl-wrap tr:last-child td{border-bottom:none!important}
@@ -663,10 +665,11 @@ const ctxCopyPath=document.getElementById('ctx-copy-path');
 
 // ── Theme ──────────────────────────────────────────────────
 function applyTheme(){
-  htmlEl.setAttribute('data-theme',      isDark?'dark':'light');
-  htmlEl.setAttribute('data-color-mode', isDark?'dark':'light');
-  document.getElementById('hljs-dark').disabled  = !isDark;
-  document.getElementById('hljs-light').disabled =  isDark;
+  htmlEl.dataset.theme=isDark?'dark':'light';
+  for(const component of ['markdown','hljs']){
+    document.getElementById(component+'-dark').disabled=!isDark;
+    document.getElementById(component+'-light').disabled=isDark;
+  }
   document.getElementById('i-sun').style.display  = isDark?'block':'none';
   document.getElementById('i-moon').style.display = isDark?'none':'block';
   if(cmEditor) cmEditor.refresh();
@@ -699,20 +702,46 @@ if(!fsaOK) document.getElementById('sb-no-fsa').style.display='block';
 
 // ── Utility ────────────────────────────────────────────────
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+const documentClasses=/^(?:tbl-wrap|cb|cb-plain|cb-code|cb-bar|cb-lang|hljs(?:-[\w-]+)?|language-[\w+-]+|task-list(?:-item)?)$/;
 function sanitizeHTML(html){
-  const tpl=document.createElement('template');
-  tpl.innerHTML=html;
-  tpl.content.querySelectorAll('script,iframe,object,embed,link,meta,base').forEach(el=>el.remove());
-  tpl.content.querySelectorAll('*').forEach(el=>{
-    Array.from(el.attributes).forEach(attr=>{
-      const name=attr.name.toLowerCase();
-      const value=attr.value.trim().toLowerCase();
-      if(name.startsWith('on')||name==='srcdoc'||((name==='href'||name==='src')&&value.startsWith('javascript:'))){
-        el.removeAttribute(attr.name);
-      }
-    });
+  const content=DOMPurify.sanitize(html,{
+    USE_PROFILES:{html:true}, RETURN_DOM_FRAGMENT:true,
+    ALLOW_DATA_ATTR:false, ALLOW_ARIA_ATTR:false,
+    FORBID_TAGS:['button','form','select','textarea','style'],
+    FORBID_ATTR:['style','tabindex','contenteditable','name','autofocus','form','formaction','download'],
   });
-  return tpl.innerHTML;
+  for(const input of content.querySelectorAll('input')){
+    if(input.type==='checkbox')input.disabled=true;
+    else input.remove();
+  }
+  for(const element of content.querySelectorAll('[class]')){
+    element.className=Array.from(element.classList).filter(name=>documentClasses.test(name)).join(' ');
+  }
+  const fragments=new Map();
+  const seen=new Set();
+  for(const element of content.querySelectorAll('[id]')){
+    const id=element.id;
+    const prefix='md-target-'+id;
+    let target=prefix,duplicate=1;
+    while(seen.has(target))target=`${prefix}-${++duplicate}`;
+    seen.add(target);
+    element.id=target;
+    if(!fragments.has(id))fragments.set(id,element.id);
+  }
+  for(const link of content.querySelectorAll('a[href^="#"]')){
+    const id=fragments.get(fragmentId(link.hash));
+    if(id)link.hash=id;
+    else if(link.hash)link.removeAttribute('href');
+  }
+  for(const bar of content.querySelectorAll('.cb > .cb-bar')){
+    if(!bar.parentElement.querySelector('pre > code'))continue;
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='cb-copy';
+    button.textContent='Copy';
+    bar.appendChild(button);
+  }
+  return content;
 }
 function readPermissionMessage(name){
   return "# " + name + "\n\n*Read permission is required to view this file. Click the filename you'd like to view in the sidebar to grant access.*";
@@ -1098,7 +1127,7 @@ function renderFilesSidebar(){
       <span class="dir-icon" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${g.isSingleFilesGroup ? '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>' : '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>'}</svg>
       </span>
-      <span class="dir-name" title="${esc(dirLocationLabel(g))}">${esc(g.name)}</span>
+      <span class="dir-name"></span>
       ${g.isSingleFilesGroup 
         ? '' 
         : (g.writable
@@ -1121,6 +1150,9 @@ function renderFilesSidebar(){
       </button>
     `;
 
+    const label=hdr.querySelector('.dir-name');
+    label.textContent=g.name;
+    label.title=dirLocationLabel(g);
     const chevron=hdr.querySelector('.dir-chevron');
     chevron.addEventListener('click',async e=>{
       e.stopPropagation();
@@ -1666,16 +1698,16 @@ function setScrollLinked(linked){
 tbScrollLink.addEventListener('click',()=>setScrollLinked(!scrollLinked));
 
 // ── Marked renderer ─────────────────────────────────────────
-const headingIds={};
+const headingIds=new Set();
 function invalidateScrollAnchors(){
   scrollAnchorCache=null;
 }
 function parseMarkdown(md){
-  for(const k in headingIds)delete headingIds[k];
+  headingIds.clear();
   return sanitizeHTML(marked.parse(md));
 }
 function renderMarkdownBody(md){
-  mdOut.innerHTML=parseMarkdown(md);
+  mdOut.replaceChildren(parseMarkdown(md));
   invalidateScrollAnchors();
   if(sidebarTab==='toc')buildTOCPanel();
 }
@@ -1689,13 +1721,14 @@ function schedulePreviewRender(){
 }
 const renderer=new marked.Renderer();
 renderer.code=function(code,lang){
-  const rawLang=(lang||'').trim().split(/\s+/)[0].toLowerCase();
+  const hint=(lang||'').trim().split(/\s+/)[0].toLowerCase();
+  const rawLang=/^[\w+-]+$/.test(hint)?hint:'';
   if(!rawLang){
-    return `<div class="cb cb-plain"><div class="cb-bar"><span class="cb-lang">text</span><button class="cb-copy" onclick="cbCopy(this)">Copy</button></div><pre><code>${esc(code)}</code></pre></div>`;
+    return `<div class="cb cb-plain"><div class="cb-bar"><span class="cb-lang">text</span></div><pre><code>${esc(code)}</code></pre></div>`;
   }
   let highlighted=esc(code);
   if(hljs.getLanguage(rawLang)){try{highlighted=hljs.highlight(code,{language:rawLang}).value;}catch(e){}}
-  return `<div class="cb cb-code"><div class="cb-bar"><span class="cb-lang">${rawLang}</span><button class="cb-copy" onclick="cbCopy(this)">Copy</button></div><pre><code class="hljs language-${rawLang}">${highlighted}</code></pre></div>`;
+  return `<div class="cb cb-code"><div class="cb-bar"><span class="cb-lang">${rawLang}</span></div><pre><code class="hljs language-${rawLang}">${highlighted}</code></pre></div>`;
 };
 renderer.table=function(header,body){
   return `<div class="tbl-wrap"><table><thead>${header}</thead><tbody>${body||''}</tbody></table></div>`;
@@ -1703,9 +1736,10 @@ renderer.table=function(header,body){
 renderer.heading=function(text,level){
   const raw=text.replace(/<[^>]+>/g,'');
   let base=raw.toLowerCase().replace(/[^\w\s-]/g,'').replace(/\s+/g,'-').replace(/-+/g,'-').replace(/^-|-$/g,'');
+  base=base||'section';
   let id=base;let n=1;
-  while(headingIds[id]){id=`${base}-${++n}`;}
-  headingIds[id]=true;
+  while(headingIds.has(id)){id=`${base}-${++n}`;}
+  headingIds.add(id);
   return `<h${level} id="${id}">${text}</h${level}>`;
 };
 marked.use({renderer,gfm:true,breaks:false});
@@ -1739,10 +1773,24 @@ function render(md,filename){
 }
 
 // ── Edit mode ───────────────────────────────────────────────
+function continueMarkdownList(cm){
+  if(cm.listSelections().length!==1||cm.somethingSelected())return CodeMirror.Pass;
+  const cursor=cm.getCursor();
+  const line=cm.getLine(cursor.line);
+  const match=/^([\t ]*)(?:(\d{1,9})([.)])|([-+*])( \[[ xX]\])?|(>))(?=[\t ]|$)[\t ]*/.exec(line);
+  if(!match||(cursor.ch<match[0].length&&match[0].length!==line.length))return CodeMirror.Pass;
+  if(match[0].length===line.length){
+    cm.replaceRange('',{line:cursor.line,ch:match[1].length},{line:cursor.line,ch:line.length},'+input');
+    return;
+  }
+  const bullet=match[2]?`${Number(match[2])+1}${match[3]}`:
+    match[4]?match[4]+(match[5]?' [ ]':''):match[6];
+  cm.replaceSelection(`\n${match[1]}${bullet} `,'end','+input');
+}
 function initCodeMirror(){
   if(cmEditor)return;
   cmEditor=CodeMirror(document.getElementById('cm-wrap'),{
-    mode:'markdown',
+    mode:'text/plain',
     theme:'md-dark',
     lineNumbers:true,
     lineWrapping:true,
@@ -1750,7 +1798,7 @@ function initCodeMirror(){
     tabSize:2,
     indentWithTabs:false,
     extraKeys:{
-      'Enter':'newlineAndIndentContinueMarkdownList',
+      'Enter':continueMarkdownList,
       'Ctrl-S':()=>saveCurrentFile(),
       'Cmd-S':()=>saveCurrentFile(),
     },
@@ -2149,13 +2197,15 @@ pasteInput.addEventListener('keydown',e=>{
 });
 
 // ── Copy code ───────────────────────────────────────────────
-window.cbCopy=function(btn){
-  const code=btn.closest('.cb').querySelector('code');
+document.addEventListener('click',event=>{
+  const btn=event.target.closest('article.markdown-body .cb-copy');
+  if(!btn)return;
+  const code=btn.closest('.cb')?.querySelector('code');
   navigator.clipboard.writeText(code?code.innerText:'').then(()=>{
     btn.textContent='Copied!';btn.classList.add('ok');
     setTimeout(()=>{btn.textContent='Copy';btn.classList.remove('ok');},1800);
   });
-};
+});
 
 // ── Copy HTML ────────────────────────────────────────────────
 document.getElementById('tb-copy-html').addEventListener('click',function(){
@@ -2168,10 +2218,12 @@ document.getElementById('tb-copy-html').addEventListener('click',function(){
 // ── Export HTML ──────────────────────────────────────────────
 document.getElementById('tb-export').addEventListener('click',()=>{
   const title=currentName.replace(/\.(md|markdown|txt)$/i,'')||'Document';
+  const theme=isDark?'dark':'light';
+  const markdownCssURL=`https://cdn.jsdelivr.net/npm/github-markdown-css@5.5.1/github-markdown-${theme}.css`;
   const hljsURL=isDark
     ?'https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css'
     :'https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css';
-  const out=`<!DOCTYPE html>\n<html lang="en" data-color-mode="${isDark?'dark':'light'}">\n<head>\n<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">\n<title>${esc(title)}</title>\n<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">\n<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/github-markdown-css/5.5.1/github-markdown.min.css">\n<link rel="stylesheet" href="${hljsURL}">\n<style>body{background:${isDark?'#0b0d13':'#f2f4fb'};margin:0;padding:0}#w{max-width:860px;margin:0 auto;padding:40px 32px 80px}.markdown-body{padding:0;background:transparent}.markdown-body pre,.markdown-body code{font-family:'JetBrains Mono',monospace!important}.cb{border:1px solid ${isDark?'#2e3458':'#d0d6ea'};border-radius:7px;overflow:hidden;margin:16px 0}.cb-bar{display:flex;align-items:center;justify-content:space-between;padding:5px 13px;background:${isDark?'#171b29':'#e8ecf8'};border-bottom:1px solid ${isDark?'#212540':'#d0d6ea'}}.cb-lang{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:${isDark?'#3c4463':'#9aa0bc'}}.cb-copy{display:none}.cb pre{margin:0!important;border:none!important;border-radius:0!important}.cb pre code{padding:14px 16px!important;font-size:13px!important;line-height:1.65!important;display:block;background:transparent!important;border-radius:0!important}.cb-plain pre{background:${isDark?'#171b29':'#e8ecf8'}!important}.cb-plain pre code{color:${isDark?'#d8e0f5':'#131828'}!important;white-space:pre!important}.tbl-wrap{overflow-x:auto;margin:16px 0;border-radius:7px;border:1px solid ${isDark?'#2e3458':'#d0d6ea'}}.tbl-wrap table{margin:0!important;border:none!important;border-radius:0!important;min-width:420px;width:100%}</style>\n</head>\n<body><div id="w"><article class="markdown-body">${mdOut.innerHTML}</article></div></body></html>`;
+  const out=`<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">\n<title>${esc(title)}</title>\n<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">\n<link rel="stylesheet" href="${markdownCssURL}">\n<link rel="stylesheet" href="${hljsURL}">\n<style>:root{color-scheme:only ${theme}}body{background:${isDark?'#0b0d13':'#f2f4fb'};margin:0;padding:0}#w{max-width:860px;margin:0 auto;padding:40px 32px 80px}.markdown-body{padding:0;background:transparent;color-scheme:inherit}.markdown-body pre,.markdown-body code{font-family:'JetBrains Mono',monospace!important}.cb{border:1px solid ${isDark?'#2e3458':'#d0d6ea'};border-radius:7px;overflow:hidden;margin:16px 0}.cb-bar{display:flex;align-items:center;justify-content:space-between;padding:5px 13px;background:${isDark?'#171b29':'#e8ecf8'};border-bottom:1px solid ${isDark?'#212540':'#d0d6ea'}}.cb-lang{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:${isDark?'#8894b2':'#5d6782'}}.cb-copy{display:none}.cb pre{margin:0!important;border:none!important;border-radius:0!important}.cb pre code{padding:14px 16px!important;font-size:13px!important;line-height:1.65!important;display:block;background:transparent!important;border-radius:0!important}.cb-code pre{background:${isDark?'#10131e':'#ffffff'}!important}.cb-plain pre{background:${isDark?'#171b29':'#e8ecf8'}!important}.cb-plain pre code{color:${isDark?'#d8e0f5':'#131828'}!important;white-space:pre!important}.tbl-wrap{overflow-x:auto;margin:16px 0;border-radius:7px;border:1px solid ${isDark?'#2e3458':'#d0d6ea'}}.tbl-wrap table{margin:0!important;border:none!important;border-radius:0!important;min-width:420px;width:100%}</style>\n</head>\n<body><div id="w"><article class="markdown-body">${mdOut.innerHTML}</article></div></body></html>`;
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([out],{type:'text/html'}));
   a.download=title+'.html';a.click();

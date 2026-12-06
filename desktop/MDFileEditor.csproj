@@ -1,0 +1,57 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <WebView2SdkVersion>1.0.4370.26</WebView2SdkVersion>
+    <WebView2NeverCopyLoaderDllToOutputDirectory>true</WebView2NeverCopyLoaderDllToOutputDirectory>
+    <DefaultItemExcludes>$(DefaultItemExcludes);artifacts/**;node_modules/**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="[$(WebView2SdkVersion)]" GeneratePathProperty="true" />
+    <PackageDownload Include="Microsoft.NETCore.App.Host.$(RuntimeIdentifier)" Version="[10.0.15]" />
+  </ItemGroup>
+
+  <Target Name="KeepWpfWebView2References" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Reference.Filename)' == 'Microsoft.Web.WebView2.WinForms'" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="EmbedEditor" BeforeTargets="PrepareForBuild">
+    <PropertyGroup>
+      <AppHostPack>$(NuGetPackageRoot)/microsoft.netcore.app.host.$(RuntimeIdentifier)/10.0.15</AppHostPack>
+      <WebAssetsDir>$(IntermediateOutputPath)web</WebAssetsDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <PreviousEditorAsset Include="$(WebAssetsDir)/*" />
+    </ItemGroup>
+    <Delete Files="@(PreviousEditorAsset)" />
+    <Exec Command="node build-editor.mjs &quot;$(WebAssetsDir)&quot;" WorkingDirectory="$(MSBuildProjectDirectory)" />
+    <ItemGroup>
+      <EditorAsset Include="$(WebAssetsDir)/*" />
+      <EmbeddedResource Include="@(EditorAsset)" LogicalName="Web.%(EditorAsset.Filename)%(EditorAsset.Extension)" />
+      <EmbeddedResource Include="../LICENSE" LogicalName="Licenses.App" />
+      <EmbeddedResource Include="$(AppHostPack)/LICENSE.TXT" LogicalName="Licenses.AppHost" />
+      <EmbeddedResource Include="$(AppHostPack)/THIRD-PARTY-NOTICES.TXT" LogicalName="Licenses.AppHostNotices" />
+      <EmbeddedResource Include="$(PkgMicrosoft_Web_WebView2)/LICENSE.txt" LogicalName="Licenses.WebView2" />
+      <EmbeddedResource Include="$(PkgMicrosoft_Web_WebView2)/NOTICE.txt" LogicalName="Licenses.WebView2Notices" />
+      <EmbeddedResource Include="node_modules/codemirror/LICENSE" LogicalName="Licenses.CodeMirror" />
+      <EmbeddedResource Include="node_modules/github-markdown-css/license" LogicalName="Licenses.GitHubMarkdown" />
+      <EmbeddedResource Include="node_modules/@highlightjs/cdn-assets/LICENSE" LogicalName="Licenses.Highlight" />
+      <EmbeddedResource Include="Notices/Primer.txt" LogicalName="Licenses.Primer" />
+      <EmbeddedResource Include="node_modules/marked/LICENSE.md" LogicalName="Licenses.Marked" />
+      <EmbeddedResource Include="node_modules/dompurify/LICENSE" LogicalName="Licenses.DOMPurify" />
+    </ItemGroup>
+  </Target>
+</Project>

@@ -1,6 +1,6 @@
 # MD File Editor Desktop Development Plan
 
-Status: Step 3 is implemented. Automated file-workflow checks passed; native picker save-back and an Explorer drag into the app still need confirmation.
+Status: Step 4 is implemented and awaits review. Windows Shell handoff and close protection passed with disposable files. Step 5 has not started.
 
 ## Release target
 
@@ -77,6 +77,8 @@ Use the WebView2 host's file-handle API to pass only the selected files to the t
 **Acceptance.** Exercise both actual Explorer routes on Windows with one and multiple files, paths containing spaces and Unicode, and same-named files in different folders. Verify cold launch with and without a saved session, warm launch with unsaved edits, rapid successive launches, retries, and a batch containing an unavailable file. Confirm one window, one sidebar row per distinct file, and the same active document. Check close with Auto Save off, with a save in flight, and with a save failure. Record practical batch limits observed for the Explorer routes.
 
 **Depends on S1 for the executable, S2 for trusted origin and session startup, and S3 for the batch import contract.** Review an end-to-end Windows demonstration before release verification.
+
+**Result.** The packaged app passed startup and rapid forwarding, path identity, restored-session, save-back, and dirty-close checks. Windows Shell drop handlers delivered multi-file selections through both the EXE and a shortcut. The Explorer pointer/menu demonstration and practical long-selection limits remain manual checks. See [shortcut setup and verification notes](desktop/README.md).
 
 ## Step 5. Verify the release and prepare handoff
 

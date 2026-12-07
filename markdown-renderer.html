@@ -1002,7 +1002,7 @@ function queueFileOperation(operation){
   fileImports=next.catch(e=>console.warn('File operation failed:',e));
   return next;
 }
-function importBatch(items,{intent=documentIntent,open='idle',reveal=false}={}){
+function importBatch(items,{intent=documentIntent,open='idle',reveal=false,skipped=0}={}){
   return queueFileOperation(async()=>{
     const candidates=[];
     const addedDirectories=new Map();
@@ -1021,7 +1021,9 @@ function importBatch(items,{intent=documentIntent,open='idle',reveal=false}={}){
           for(const file of imported.group.files)candidates.push({group:imported.group,file});
         }
       }else if(item.handle?.kind==='file'||item.blob){
-        candidates.push(await importFile(item));
+        const candidate=await importFile(item);
+        if(item.path)candidate.file.path=item.path;
+        candidates.push(candidate);
       }
     }
     if(reveal&&(candidates.length||addedDirectories.size)){
@@ -1037,6 +1039,7 @@ function importBatch(items,{intent=documentIntent,open='idle',reveal=false}={}){
       if(open==='selected')break;
     }
     if(failed&&!accessNotice)accessNotice='Some folders could not be read. Use Add directory to grant access.';
+    if(skipped)accessNotice=`${skipped} selected ${skipped===1?'item was':'items were'} skipped. Only available Markdown files can be opened from Explorer.`;
     renderFilesSidebar();
     updateSaveUI();
     if(batch.some(Boolean))await saveSession();
@@ -2351,6 +2354,66 @@ setTabCount(1,0);
 setSidebar(true);
 document.getElementById('sb-add-dir').disabled=!directoryPickerOK;
 startup=loadSession(documentIntent);
+
+const desktopHost=location.origin==='https://md-file-editor.invalid'?window.chrome?.webview:null;
+if(desktopHost){
+  const completedImports=new Map();
+  const pendingImports=new Set();
+  let checkingClose=false;
+  desktopHost.addEventListener('message',async event=>{
+    const message=event.data;
+    if(!message||typeof message.id!=='string'||!/^[0-9a-f-]{36}$/i.test(message.id))return;
+    if(message.type==='import'){
+      const handles=event.additionalObjects||[];
+      if(!Array.isArray(message.paths)||handles.length!==message.paths.length||handles.length>256||
+        !Number.isSafeInteger(message.skipped)||message.skipped<0)return;
+      if(pendingImports.has(message.id))return;
+      if(!completedImports.has(message.id)){
+        const files=[];
+        let skipped=message.skipped;
+        for(let i=0;i<handles.length;i++){
+          const handle=handles[i],path=message.paths[i];
+          if(handle?.kind==='file'&&isMarkdownName(handle.name)&&typeof path==='string')files.push({handle,path});
+          else skipped++;
+        }
+        pendingImports.add(message.id);
+        let success=true;
+        try{await importBatch(files,{skipped});}
+        catch(e){success=false;showFileNotice('Some selected files could not be added.');}
+        finally{pendingImports.delete(message.id);}
+        completedImports.set(message.id,success);
+        if(completedImports.size>128)completedImports.delete(completedImports.keys().next().value);
+      }
+      desktopHost.postMessage({type:'imported',id:message.id,success:completedImports.get(message.id)});
+    }else if(message.type==='close'&&!checkingClose){
+      if(message.action!=='check'&&message.action!=='save')return;
+      checkingClose=true;
+      let result='cancel';
+      try{
+        clearTimeout(saveTimer);
+        await startup;
+        await fileImports;
+        const doc=activeDocument;
+        if(doc){
+          while(doc.pending)await doc.pending;
+          if(doc!==activeDocument)return;
+          if(isDirty(doc)&&(message.action==='save'||(autoSaveEnabled&&!doc.issue))){
+            // The host can wait for a write but cannot grant browser permission on behalf of the user.
+            if(await checkWritePerm(doc.entry.handle))
+              await saveCurrentFile(message.action!=='save',doc);
+          }
+          if(doc!==activeDocument)return;
+        }
+        await sessionWrites;
+        result=isDirty(doc)?(message.action==='save'?'failed':'dirty'):'clean';
+      }finally{
+        checkingClose=false;
+        desktopHost.postMessage({type:'close-result',id:message.id,result});
+      }
+    }
+  });
+  startup.then(()=>desktopHost.postMessage({type:'ready'}));
+}
 
 })();
 </script>

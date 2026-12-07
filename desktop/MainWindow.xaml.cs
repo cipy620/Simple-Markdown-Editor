@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
@@ -8,7 +10,35 @@ namespace MDFileEditor;
 
 public partial class MainWindow : Window
 {
+    private readonly Queue<LaunchBatch> pendingLaunches = new();
+    private EditorBridge? bridge;
+    private bool closeApproved;
+    private bool checkingClose;
+    private bool startupFailed;
+
     public MainWindow() => InitializeComponent();
+
+    internal bool AcceptLaunch(LaunchBatch batch)
+    {
+        if (closeApproved || checkingClose || startupFailed)
+            return false;
+        if (bridge != null)
+        {
+            if (!bridge.Enqueue(batch))
+                return false;
+        }
+        else
+        {
+            if (pendingLaunches.Count >= 64)
+                return false;
+            pendingLaunches.Enqueue(batch);
+        }
+        if (WindowState == WindowState.Minimized)
+            WindowState = WindowState.Normal;
+        if (IsVisible)
+            Activate();
+        return true;
+    }
 
     private async void InitializePreview(object? sender, EventArgs e)
     {
@@ -28,11 +58,15 @@ public partial class MainWindow : Window
 
             var core = Preview.CoreWebView2;
             var content = new EditorContent(environment);
-            core.Settings.IsWebMessageEnabled = false;
+            core.Settings.IsWebMessageEnabled = true;
             core.Settings.AreHostObjectsAllowed = false;
             core.Settings.AreDevToolsEnabled = false;
             core.Settings.AreDefaultContextMenusEnabled = false;
             content.Attach(core);
+            bridge = new EditorBridge(core, environment);
+            bridge.ImportFailed += message => RuntimeStatus.Text = message;
+            while (pendingLaunches.TryDequeue(out var request))
+                bridge.Enqueue(request);
             core.NavigationCompleted += (_, args) =>
             {
                 if (args.IsSuccess)
@@ -61,6 +95,7 @@ public partial class MainWindow : Window
 
     private void ShowStartupError(string message)
     {
+        startupFailed = true;
         RuntimeStatus.Text = "Editor unavailable";
         Preview.Visibility = Visibility.Hidden;
         StartupError.Text = message;
@@ -68,6 +103,54 @@ public partial class MainWindow : Window
     }
 
     private void ShowLicenses(object sender, RoutedEventArgs e) => new LicensesWindow { Owner = this }.ShowDialog();
+
+    protected override async void OnClosing(CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (e.Cancel || closeApproved || startupFailed)
+            return;
+        if (pendingLaunches.Count != 0 || bridge?.HasPendingImports == true)
+        {
+            e.Cancel = true;
+            RuntimeStatus.Text = "Adding selected files. Try closing again in a moment.";
+            return;
+        }
+        if (bridge == null)
+            return;
+        e.Cancel = true;
+        if (checkingClose)
+            return;
+        checkingClose = true;
+        try
+        {
+            var result = await bridge.RequestCloseAsync("check");
+            if (result == "dirty")
+            {
+                var choice = MessageBox.Show(this, "Save your changes before closing?\n\nYes: save. No: discard. Cancel: keep editing.",
+                    "MD File Editor", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
+                if (choice == MessageBoxResult.No)
+                    result = "clean";
+                else if (choice == MessageBoxResult.Yes)
+                    result = await bridge.RequestCloseAsync("save");
+            }
+            if (result == "clean")
+            {
+                closeApproved = true;
+                _ = Dispatcher.BeginInvoke(Close);
+            }
+            else if (result == "failed")
+                MessageBox.Show(this, "The file could not be saved. Your edits are still open.", "MD File Editor",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            else if (result == "cancel")
+                RuntimeStatus.Text = "The editor did not confirm it was safe to close. Try again.";
+        }
+        finally
+        {
+            checkingClose = false;
+            if (!closeApproved)
+                bridge.ResumeImports();
+        }
+    }
 
     protected override void OnClosed(EventArgs e)
     {

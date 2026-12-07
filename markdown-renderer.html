@@ -115,6 +115,8 @@ body.sb-resizing{cursor:col-resize;user-select:none}
 #sb-add-dir{color:var(--blue)}
 #sb-add-dir:hover{background:var(--blue-glow);color:var(--blue)}
 #sb-no-fsa{display:none;margin:8px;padding:8px 10px;background:rgba(245,192,99,.06);border:1px solid rgba(245,192,99,.2);border-radius:6px;font-size:11.5px;color:var(--amber);line-height:1.55}
+#sb-session-status,#sb-file-status{padding:8px 10px;color:var(--amber);font-size:12px}
+.doc-notice{margin-bottom:12px;color:var(--amber);font-size:13px}
 #sb-panel-files,#sb-panel-toc{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain}
 #sb-body{padding:3px 0}
 #sb-empty{display:none;flex-direction:column;align-items:center;justify-content:center;padding:36px 16px;gap:10px;color:var(--text3);font-size:13px;text-align:center;line-height:1.6}
@@ -410,6 +412,8 @@ body.sb-open #edit-container{left:var(--sbw)}
   </div>
   <div id="sb-no-fsa">⚠ Directory features require Chrome, Edge, or Arc. Drop individual .md files to open.</div>
 
+  <p id="sb-session-status" role="status" hidden></p>
+  <p id="sb-file-status" role="status" hidden></p>
   <div id="sb-panel-files">
     <div id="sb-body"></div>
     <div id="sb-empty">
@@ -436,7 +440,7 @@ body.sb-open #edit-container{left:var(--sbw)}
       </svg>
       <h2>Drop a Markdown file here</h2>
       <p>Drop a <code>.md</code> file or folder, or <strong id="browse-link">browse to open</strong>.<br>Manage working directories in the sidebar.</p>
-      <input type="file" id="file-input" accept=".md,.markdown,.txt">
+      <input type="file" id="file-input" accept=".md,.markdown,.txt" multiple>
     </div>
     <div id="paste-area">
       <label id="paste-lbl" for="paste-input">Or paste markdown</label>
@@ -450,6 +454,7 @@ body.sb-open #edit-container{left:var(--sbw)}
     <div id="view-primary" class="reading-pane" role="region" aria-label="Primary document view">
       <div id="doc-wrap" class="doc-wrap">
         <div id="doc-meta" class="doc-meta"></div>
+        <p class="doc-notice" role="status" hidden></p>
         <article id="md-out" class="markdown-body"></article>
       </div>
       <div id="reading-width-handle" role="separator" tabindex="0" aria-label="Reading width" aria-orientation="vertical" aria-controls="doc-wrap" title="Drag to resize reading width. Double-click to reset."></div>
@@ -487,115 +492,104 @@ body.sb-open #edit-container{left:var(--sbw)}
 const DB_NAME = 'MDEditorSession';
 const STORE_NAME = 'handles';
 
-function getDB() {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1);
-    request.onupgradeneeded = e => {
-      const db = e.target.result;
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME);
-      }
+function getDB(){
+  return new Promise((resolve,reject)=>{
+    const request=indexedDB.open(DB_NAME,1);
+    let blocked=false;
+    request.onupgradeneeded=()=>request.result.createObjectStore(STORE_NAME);
+    request.onblocked=()=>{
+      blocked=true;
+      reject(new Error('Session database is blocked'));
     };
-    request.onsuccess = e => resolve(e.target.result);
-    request.onerror = e => reject(e.target.error);
+    request.onsuccess=()=>{
+      if(blocked)request.result.close();
+      else resolve(request.result);
+    };
+    request.onerror=()=>reject(request.error);
   });
 }
-
-async function saveSession() {
-  try {
-    const db = await getDB();
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    const store = tx.objectStore(STORE_NAME);
-    
-    const dirs = dirGroups
-      .filter(g => !g.isSingleFilesGroup)
-      .map(g => g.handle);
-    await store.put(dirs, 'directories');
-    
-    const singleFilesGroup = dirGroups.find(g => g.isSingleFilesGroup&&!g.hidden);
-    const files = singleFilesGroup ? singleFilesGroup.files.filter(f=>!f.hidden).map(f => f.handle) : [];
-    await store.put(files, 'files');
-    
-    if (currentFH) {
-      await store.put(currentFH, 'currentFile');
-    } else {
-      await store.delete('currentFile');
-    }
-  } catch (e) {
-    console.error('Failed to save session handles:', e);
-  }
+async function withSessionStore(mode,operation){
+  const db=await getDB();
+  try{
+    const tx=db.transaction(STORE_NAME,mode);
+    return await new Promise((resolve,reject)=>{
+      tx.onabort=()=>reject(tx.error||new Error('Session transaction aborted'));
+      let result;
+      tx.oncomplete=()=>resolve(result);
+      try{result=operation(tx.objectStore(STORE_NAME));}
+      catch(e){tx.abort();reject(e);}
+    });
+  }finally{db.close();}
 }
-
-async function loadSession() {
-  try {
-    const db = await getDB();
-    const tx = db.transaction(STORE_NAME, 'readonly');
-    const store = tx.objectStore(STORE_NAME);
-    
-    const dirsRequest = store.get('directories');
-    const filesRequest = store.get('files');
-    const currentRequest = store.get('currentFile');
-    
-    const dirs = await new Promise(r => dirsRequest.onsuccess = () => r(dirsRequest.result || []));
-    const files = await new Promise(r => filesRequest.onsuccess = () => r(filesRequest.result || []));
-    const currentFile = await new Promise(r => currentRequest.onsuccess = () => r(currentRequest.result));
-    
-    if (dirs && dirs.length > 0) {
-      for (const handle of dirs) {
-        if (!handle) continue;
-        const writable = await checkWritePerm(handle);
-        dirGroups.push({
-          handle,
-          name: handle.name,
-          files: [], 
-          open: false,
-          writable: writable
-        });
+function setSessionError(message,error){
+  const status=document.getElementById('sb-session-status');
+  status.textContent=message;
+  status.hidden=!message;
+  if(error)console.warn(message,error);
+}
+let sessionWrites=Promise.resolve();
+function saveSession(){
+  const dirs=dirGroups.filter(g=>g.handle).map(g=>g.handle);
+  const singles=dirGroups.find(g=>g.isSingleFilesGroup&&!g.hidden);
+  const files=singles?.files.filter(f=>!f.hidden&&f.handle).map(f=>f.handle)||[];
+  const current=activeDocument?.entry?.handle;
+  const owner=activeDocument?.group?.handle;
+  sessionWrites=sessionWrites.then(async()=>{
+    try{
+      await withSessionStore('readwrite',store=>{
+        store.put(dirs,'directories');
+        store.put(files,'files');
+        if(current)store.put(current,'currentFile');
+        else store.delete('currentFile');
+        if(owner&&current)store.put(owner,'currentDirectory');
+        else store.delete('currentDirectory');
+      });
+      setSessionError('');
+    }catch(e){setSessionError('Files could not be remembered for the next launch.',e);}
+  });
+  return sessionWrites;
+}
+async function loadSession(intent){
+  try{
+    const requests=await withSessionStore('readonly',store=>
+      ['directories','files','currentFile','currentDirectory'].map(key=>store.get(key)));
+    const [dirs,files,currentFile,owner]=requests.map(request=>request.result);
+    for(const handle of dirs||[]){
+      if(!handle)continue;
+      dirGroups.push({handle,name:handle.name,files:[],open:false,writable:await checkWritePerm(handle)});
+    }
+    if(files?.some(Boolean)){
+      individualFiles().files=files.filter(Boolean).map(handle=>({name:handle.name,handle}));
+    }
+    if(!currentFile)return;
+    let found;
+    let foundGroup;
+    if(owner){
+      for(const group of dirGroups){
+        if(await sameEntry(group.handle,owner)){foundGroup=group;break;}
       }
     }
-    
-    if (files && files.length > 0) {
-      const validFiles = files.filter(Boolean);
-      if (validFiles.length > 0) {
-        const singleFilesGroup = {
-          handle: null,
-          name: "Individual Files",
-          files: validFiles.map(handle => ({ name: handle.name, handle })),
-          open: true,
-          writable: false,
-          isSingleFilesGroup: true
-        };
-        dirGroups.push(singleFilesGroup);
-      }
+    if(foundGroup){
+      found={group:foundGroup,file:{name:currentFile.name,handle:currentFile}};
+      foundGroup.files.push(found.file);
+    }else{
+      found=await findFileEntry(currentFile,{discover:!owner});
     }
-    
-    renderFilesSidebar();
-
-    if (currentFile && await isHandleInSidebar(currentFile)) {
-      currentFH = currentFile;
-      currentDirH = null;
-      
-      tbFile.textContent = currentFile.name;
-      document.getElementById('tb-refresh').style.display = '';
-      
-      try {
-        const p = await currentFile.queryPermission({mode: 'read'});
-        if (p === 'granted') {
-          const file = await currentFile.getFile();
-          const text = await file.text();
-          render(text, file.name);
-        } else {
-          render(readPermissionMessage(currentFile.name), currentFile.name);
-        }
-      } catch (e) {
-        render(readPermissionMessage(currentFile.name), currentFile.name);
-      }
-    } else if (currentFile) {
-      await clearCurrentSessionFile();
+    if(!found){
+      if(intent===documentIntent)await saveSession();
+      return;
     }
-  } catch (e) {
-    console.error('Failed to load session handles:', e);
-  }
+    const doc=makeDocument(found.file,found.group);
+    await readDocument(doc,false);
+    if(found.group.handle&&!doc.unavailable){
+      try{await reconcileDirectoryFiles(found.group,await listMdFiles(found.group.handle));}
+      catch(e){}
+    }
+    if(intent!==documentIntent||activeDocument)return;
+    found.group.open=true;
+    showDocument(doc);
+  }catch(e){setSessionError('The previous file session could not be restored.',e);}
+  finally{renderFilesSidebar();}
 }
 
 // ── State ─────────────────────────────────────────────────
@@ -603,13 +597,14 @@ let isDark       = true;
 let sidebarOpen  = false;
 let sidebarTab   = 'files';
 let dirGroups    = [];     // [{handle, name, files:[{name,handle}], open, writable}]
-let currentFH    = null;   // FileSystemFileHandle | null
-let currentDirH  = null;   // parent dir handle | null
+let activeDocument=null;
+let documentIntent=0;
+let accessNotice='';
+let startup;
+let fileImports=Promise.resolve();
 let currentMd    = '';
-let savedMd      = '';
 let currentName  = '';
 let isEditing    = false;
-let isDirty      = false;
 let saveTimer    = null;
 let previewTimer = null;
 let cmEditor     = null;
@@ -620,10 +615,12 @@ let resizeStartX = 0;
 let editorStartW = 0;
 let scrollLinked = false;
 let scrollLinkedPref = true;
-let autoSaveEnabled = localStorage.getItem('mdEditorAutoSave') !== 'false';
+let autoSaveEnabled = true;
+try{autoSaveEnabled=localStorage.getItem('mdEditorAutoSave')!=='false';}catch(e){}
 let syncingScroll = false;
 let dragDepth = 0;
-const fsaOK = 'showDirectoryPicker' in window && 'getAsFileSystemHandle' in DataTransferItem.prototype;
+const directoryPickerOK=typeof window.showDirectoryPicker==='function';
+const filePickerOK=typeof window.showOpenFilePicker==='function';
 
 // ── DOM ────────────────────────────────────────────────────
 const htmlEl      = document.documentElement;
@@ -698,7 +695,7 @@ document.querySelectorAll('.sb-tab').forEach(tab=>{
 });
 
 // FSA notice
-if(!fsaOK) document.getElementById('sb-no-fsa').style.display='block';
+if(!directoryPickerOK) document.getElementById('sb-no-fsa').style.display='block';
 
 // ── Utility ────────────────────────────────────────────────
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
@@ -743,48 +740,10 @@ function sanitizeHTML(html){
   }
   return content;
 }
-function readPermissionMessage(name){
-  return "# " + name + "\n\n*Read permission is required to view this file. Click the filename you'd like to view in the sidebar to grant access.*";
-}
 function setTabCount(index,count){
   const tab=document.querySelectorAll('.sb-tab')[index];
-  if(!tab)return;
   if(count>0)tab.dataset.count=String(count);
   else tab.removeAttribute('data-count');
-}
-async function isHandleInSidebar(handle){
-  if(!handle)return false;
-  for(const g of dirGroups){
-    for(const f of g.files||[]){
-      try{if(f.handle&&await f.handle.isSameEntry(handle))return true;}catch(e){}
-    }
-  }
-  return false;
-}
-async function clearCurrentSessionFile(){
-  if(isEditing)exitEditMode();
-  setSplitView(false);
-  tbSplitView.style.display='none';
-  clearTimeout(saveTimer);
-  setDirty(false);
-  currentFH=null;
-  currentDirH=null;
-  currentMd='';
-  savedMd='';
-  currentName='';
-  tbFile.textContent='No file loaded';
-  document.getElementById('tb-refresh').style.display='none';
-  dropZone.style.display='block';
-  viewContainer.style.display='none';
-  mdOut.innerHTML='';
-  docMeta.innerHTML='';
-  clearTimeout(previewTimer);
-  buildTOCPanel();
-  try{
-    const db=await getDB();
-    const tx=db.transaction(STORE_NAME,'readwrite');
-    tx.objectStore(STORE_NAME).delete('currentFile');
-  }catch(e){}
 }
 function nativeFilePath(f){
   return f && (f.path || f.fullPath || f.webkitRelativePath || f.handle?.path || f.handle?.fullPath || '');
@@ -792,248 +751,370 @@ function nativeFilePath(f){
 function fileLocationLabel(g,f){
   const native=nativeFilePath(f);
   if(native)return native;
-  if(g&&g.isSingleFilesGroup)return f.name;
-  if(g&&g.name)return `${g.name}/${f.name}`;
-  return f.name;
+  return g?.handle?`${g.name}/${f.name}`:f.name;
 }
 function dirLocationLabel(g){
-  return g&&g.path?g.path:(g&&g.name)||'';
-}
-async function isCurrentFileHandle(handle){
-  if(!currentFH||!handle)return false;
-  if(currentFH===handle)return true;
-  try{return await currentFH.isSameEntry(handle);}catch(e){return false;}
-}
-function setEditorValueClean(text){
-  if(!cmEditor)return;
-  suppressEditorChange=true;
-  cmEditor.setValue(text);
-  cmEditor.clearHistory();
-  suppressEditorChange=false;
-  setDirty(false);
-}
-function hasUnsavedEditorChanges(){
-  return !!(cmEditor&&cmEditor.getValue()!==savedMd);
-}
-async function prepareToLeaveCurrentFile(message){
-  if(isDirty&&!hasUnsavedEditorChanges())setDirty(false);
-  if(isDirty&&autoSaveEnabled&&currentFH){
-    clearTimeout(saveTimer);
-    await saveCurrentFile(true);
-    if(!hasUnsavedEditorChanges())setDirty(false);
-  }
-  return !isDirty||confirm(message);
+  return g.path||g.name;
 }
 
-// ── FSA — Directory management ─────────────────────────────
-async function listMdFiles(dirHandle){
-  const files=[];
-  for await(const [name,fh] of dirHandle.entries()){
-    if(fh.kind==='file' && /\.(md|markdown)$/i.test(name)) files.push({name,handle:fh});
-  }
-  return files.sort((a,b)=>a.name.localeCompare(b.name,undefined,{sensitivity:'base'}));
+function makeDocument(entry,group){
+  return {entry,group,name:entry.name,text:'',saved:'',fingerprint:null,
+    eol:'\n',bom:false,writable:false,unavailable:'',issue:'',pending:null};
 }
-
-async function addDirectory(handle, writable){
-  for(const g of dirGroups){
-    if (g.handle) {
-      try{
-        if(await g.handle.isSameEntry(handle)){
-          g.hidden=false;
-          g.open=true;
-          g.files=await listMdFiles(handle);
-          renderFilesSidebar();
-          await saveSession();
-          return;
-        }
-      }catch(e){}
-    }
-  }
-  const files = await listMdFiles(handle);
-  const isWritable = writable !== undefined ? writable : await checkWritePerm(handle);
-  dirGroups.push({handle,name:handle.name,files,open:true,writable:isWritable});
-  renderFilesSidebar();
-  if(!sidebarOpen) setSidebar(true);
-  if(sidebarTab!=='files'){
-    selectFilesTab();
-  }
-  await saveSession();
+async function fingerprint(bytes){
+  if(!globalThis.crypto?.subtle)return bytes;
+  const hash=await crypto.subtle.digest('SHA-256',bytes);
+  return Array.from(new Uint8Array(hash),byte=>byte.toString(16).padStart(2,'0')).join('');
 }
-
-async function addSingleFileHandle(fh){
-  let singleFilesGroup = dirGroups.find(g => g.isSingleFilesGroup);
-  if (!singleFilesGroup) {
-    singleFilesGroup = {
-      handle: null,
-      name: "Individual Files",
-      files: [],
-      open: true,
-      writable: false,
-      isSingleFilesGroup: true
-    };
-    dirGroups.push(singleFilesGroup);
-  }
-  singleFilesGroup.open=true;
-  for(const f of singleFilesGroup.files){
-    try{
-      if(f.handle&&await f.handle.isSameEntry(fh)){
-        f.hidden=false;
-        renderFilesSidebar();
-        await saveSession();
+function sameFingerprint(a,b){
+  if(typeof a==='string')return a===b;
+  return !!a&&a.length===b.length&&a.every((byte,index)=>byte===b[index]);
+}
+function normalizeText(text){
+  return text.replace(/\r\n?/g,'\n');
+}
+async function readDocument(doc,requestAccess){
+  const handle=doc.entry.handle;
+  try{
+    if(handle){
+      const mode={mode:'read'};
+      if(await handle.queryPermission(mode)!=='granted'&&
+         (!requestAccess||await handle.requestPermission(mode)!=='granted')){
+        doc.unavailable="Read permission is required to view this file. Click the filename you'd like to view in the sidebar to grant access.";
         return false;
       }
-    }catch(e){}
-    if(f.name===fh.name){
-      f.hidden=false;
-      renderFilesSidebar();
-      await saveSession();
-      return false;
+      const bytes=new Uint8Array(await (await handle.getFile()).arrayBuffer());
+      const text=new TextDecoder().decode(bytes);
+      doc.fingerprint=await fingerprint(bytes);
+      doc.bom=bytes[0]===0xef&&bytes[1]===0xbb&&bytes[2]===0xbf;
+      doc.eol=text.match(/\r\n|\r|\n/)?.[0]||'\n';
+      doc.saved=doc.text=normalizeText(text);
+      doc.writable=await checkWritePerm(handle);
+    }else{
+      doc.saved=doc.text=normalizeText(await doc.entry.blob.text());
     }
+    return true;
+  }catch(e){
+    doc.unavailable='Could not read file: '+e.message;
+    return false;
   }
-  singleFilesGroup.files.push({ name: fh.name, handle: fh });
-  singleFilesGroup.files.sort((a,b)=>a.name.localeCompare(b.name,undefined,{sensitivity:'base'}));
-  renderFilesSidebar();
-  if(!sidebarOpen) setSidebar(true);
-  await saveSession();
+}
+function setEditorValue(text){
+  if(!cmEditor)return;
+  suppressEditorChange=true;
+  try{
+    if(cmEditor.getValue()!==text)cmEditor.setValue(text);
+    cmEditor.clearHistory();
+  }finally{suppressEditorChange=false;}
+}
+function isDirty(doc=activeDocument){
+  return !!doc&&doc.text!==doc.saved;
+}
+async function prepareToLeaveCurrentFile(doc,message,{flushAuto=true,intent=documentIntent}={}){
+  if(!doc)return true;
+  clearTimeout(saveTimer);
+  while(doc.pending)await doc.pending;
+  if(doc!==activeDocument||intent!==documentIntent)return false;
+  if(flushAuto&&isDirty(doc)&&autoSaveEnabled&&!doc.issue)await saveCurrentFile(true,doc);
+  while(doc.pending)await doc.pending;
+  if(doc!==activeDocument||intent!==documentIntent)return false;
+  clearTimeout(saveTimer);
+  return !isDirty(doc)||confirm(message);
+}
+function showDocument(doc){
+  clearTimeout(saveTimer);
+  clearTimeout(previewTimer);
+  activeDocument=doc;
+  accessNotice='';
+  if(doc.unavailable&&isEditing)leaveEditLayout();
+  setEditorValue(doc.text);
+  render(doc.text,doc.name);
+  document.getElementById('tb-refresh').style.display=doc.entry.handle?'':'none';
+  if(isEditing){
+    editorFname.textContent=doc.name;
+    document.getElementById('tb-save').style.display=doc.entry.handle?'':'none';
+    cmEditor.scrollTo(null,0);
+    previewPane.scrollTop=0;
+    setScrollLinked(scrollLinkedPref);
+    refreshEditorLayout(doc);
+  }
+  updateSaveUI();
+}
+function clearDocument(){
+  clearTimeout(saveTimer);
+  clearTimeout(previewTimer);
+  if(isEditing)leaveEditLayout();
+  setSplitView(false);
+  activeDocument=null;
+  accessNotice='';
+  currentMd='';
+  currentName='';
+  setEditorValue('');
+  tbFile.textContent='No file loaded';
+  for(const id of ['tb-edit','tb-refresh','tb-copy-html','tb-export','tb-print','tb-split-view']){
+    document.getElementById(id).style.display='none';
+  }
+  dropZone.style.display='block';
+  viewContainer.style.display='none';
+  mdOut.replaceChildren();
+  docMeta.replaceChildren();
+  buildTOCPanel();
+  updateSaveUI();
+  onScroll();
+}
+async function activateEntry(entry,group,{intent=++documentIntent,idle=false,reload=false}={}){
+  const previous=activeDocument;
+  if(intent!==documentIntent||(idle&&previous))return false;
+  if(previous?.entry===entry&&!previous.unavailable&&!reload)return true;
+  if(reload){
+    clearTimeout(saveTimer);
+    await previous?.pending;
+    if(intent!==documentIntent||previous!==activeDocument)return false;
+  }
+  const doc=makeDocument(entry,group);
+  if(!await readDocument(doc,!idle&&!reload)){
+    if(!idle&&intent===documentIntent){accessNotice=doc.unavailable;updateSaveUI();}
+    return false;
+  }
+  if(intent!==documentIntent||activeDocument!==previous||!isVisibleEntry(group,entry))return false;
+  if(!idle&&!await prepareToLeaveCurrentFile(previous,
+    reload?'Discard unsaved changes and reload?':'Discard unsaved changes?',
+    {intent,flushAuto:!reload}))return false;
+  if(intent!==documentIntent||activeDocument!==previous||!isVisibleEntry(group,entry))return false;
+  if(group)group.open=true;
+  showDocument(doc);
   return true;
 }
 
-async function addFilePickerHandles(handles){
-  for(const handle of handles){
-    if(handle&&handle.kind==='file'&&/\.(md|markdown|txt)$/i.test(handle.name)){
-      await addSingleFileHandle(handle);
-      await loadDroppedFileIfIdle(handle);
+async function listMdFiles(dirHandle){
+  const files=[];
+  for await(const [name,handle] of dirHandle.entries()){
+    if(handle.kind==='file'&&isMarkdownName(name))files.push({name,handle});
+  }
+  return files.sort(compareFiles);
+}
+function isMarkdownName(name){
+  return /\.(md|markdown)$/i.test(name);
+}
+function isOpenableName(name){
+  return /\.(md|markdown|txt)$/i.test(name);
+}
+function compareFiles(a,b){
+  return a.name.localeCompare(b.name,undefined,{sensitivity:'base'});
+}
+async function sameEntry(a,b){
+  if(!a||!b)return false;
+  try{return a===b||await a.isSameEntry(b);}catch(e){return false;}
+}
+async function findFileEntry(handle,{discover=false}={}){
+  for(const group of dirGroups){
+    for(const file of group.files){
+      if(file.name===handle.name&&await sameEntry(file.handle,handle))return {group,file};
     }
   }
+  if(discover){
+    for(const group of dirGroups){
+      if(!group.handle)continue;
+      try{
+        const path=await group.handle.resolve(handle);
+        if(path?.length!==1||!isMarkdownName(handle.name))continue;
+        const file={name:handle.name,handle};
+        group.files.push(file);
+        group.files.sort(compareFiles);
+        return {group,file};
+      }catch(e){}
+    }
+  }
+  return null;
 }
-
+function individualFiles(){
+  let group=dirGroups.find(g=>g.isSingleFilesGroup);
+  if(!group){
+    group={handle:null,name:'Individual Files',files:[],open:true,writable:false,isSingleFilesGroup:true};
+    dirGroups.push(group);
+  }
+  return group;
+}
+async function reconcileDirectoryFiles(group,files){
+  const existing=new Map(group.files.map(file=>[file.name,file]));
+  const singles=dirGroups.find(g=>g.isSingleFilesGroup);
+  const result=[];
+  for(const file of files){
+    const old=existing.get(file.name);
+    const standalone=singles?.files.filter(entry=>entry.name===file.name&&entry.handle)||[];
+    let matched;
+    for(const entry of standalone){
+      if(await sameEntry(entry.handle,file.handle)){matched=entry;break;}
+    }
+    const entry=old&&await sameEntry(old.handle,file.handle)?old:matched||file;
+    result.push(entry);
+    if(matched){
+      singles.files=singles.files.filter(item=>item!==matched);
+      if(activeDocument?.entry===matched){
+        activeDocument.entry=entry;
+        activeDocument.group=group;
+      }
+    }
+  }
+  group.files=result;
+  group.listed=true;
+}
+async function importDirectory(handle){
+  for(const group of dirGroups){
+    if(await sameEntry(group.handle,handle))return {group,added:false};
+  }
+  const group={handle,name:handle.name,files:[],open:true,writable:false};
+  const files=await listMdFiles(handle);
+  group.writable=await checkWritePerm(handle);
+  await reconcileDirectoryFiles(group,files);
+  dirGroups.push(group);
+  return {group,added:true};
+}
+async function importFile(item){
+  if(item.handle){
+    const found=await findFileEntry(item.handle,{discover:true});
+    if(found){
+      if(found.file.hidden||found.group.hidden){
+        found.file.handle=item.handle;
+        found.file.hidden=false;
+        found.group.hidden=false;
+        found.group.open=true;
+      }
+      return found;
+    }
+  }
+  const group=individualFiles();
+  const file=item.handle?{name:item.handle.name,handle:item.handle}:{name:item.blob.name,blob:item.blob};
+  group.files.push(file);
+  group.files.sort(compareFiles);
+  group.hidden=false;
+  group.open=true;
+  return {group,file};
+}
 async function checkWritePerm(handle){
-  try{const p=await handle.queryPermission({mode:'readwrite'});return p==='granted';}catch(e){return false;}
+  try{return await handle.queryPermission({mode:'readwrite'})==='granted';}catch(e){return false;}
 }
 async function requestWritePerm(handle){
-  try{const p=await handle.requestPermission({mode:'readwrite'});return p==='granted';}catch(e){return false;}
+  try{return await handle.requestPermission({mode:'readwrite'})==='granted';}catch(e){return false;}
 }
-async function syncDirWritePerm(g){
-  if(!g||!g.handle)return false;
-  g.writable=await checkWritePerm(g.handle);
-  return g.writable;
+function queueFileOperation(operation){
+  const next=fileImports.then(()=>startup).then(operation);
+  fileImports=next.catch(e=>console.warn('File operation failed:',e));
+  return next;
 }
-
+function importBatch(items,{intent=documentIntent,open='idle',reveal=false}={}){
+  return queueFileOperation(async()=>{
+    const candidates=[];
+    const addedDirectories=new Map();
+    let failed=0;
+    const batch=await items;
+    for(const item of batch){
+      if(item?.handle?.kind!=='directory'||addedDirectories.has(item))continue;
+      try{addedDirectories.set(item,await importDirectory(item.handle));}
+      catch(e){failed++;}
+    }
+    for(const item of batch){
+      if(!item)continue;
+      if(item.handle?.kind==='directory'){
+        const imported=addedDirectories.get(item);
+        if(imported?.added){
+          for(const file of imported.group.files)candidates.push({group:imported.group,file});
+        }
+      }else if(item.handle?.kind==='file'||item.blob){
+        candidates.push(await importFile(item));
+      }
+    }
+    if(reveal&&(candidates.length||addedDirectories.size)){
+      setSidebar(true);
+      selectFilesTab();
+    }
+    const seen=new Set();
+    for(const {file,group} of candidates){
+      if(intent!==documentIntent||(open==='idle'&&activeDocument)||open==='none')break;
+      if(seen.has(file))continue;
+      seen.add(file);
+      if(await activateEntry(file,group,{intent,idle:open==='idle'}))break;
+      if(open==='selected')break;
+    }
+    if(failed&&!accessNotice)accessNotice='Some folders could not be read. Use Add directory to grant access.';
+    renderFilesSidebar();
+    updateSaveUI();
+    if(batch.some(Boolean))await saveSession();
+  });
+}
 async function unlockDir(g){
-  const ok=await requestWritePerm(g.handle);
-  g.writable=ok;
-  if(ok){
+  if(!await requestWritePerm(g.handle))return false;
+  return queueFileOperation(async()=>{
+    if(!dirGroups.includes(g))return false;
+    g.writable=true;
     g.open=true;
-    try{g.files=await listMdFiles(g.handle);}catch(e){}
-  }
-  renderFilesSidebar();
-  await saveSession();
-  if(ok && currentDirH===g.handle) updateSaveUI();
-  if(ok)renderFilesSidebar();
-  return ok;
-}
-
-async function refreshDir(g){
-  if (g.handle) {
-    await syncDirWritePerm(g);
-    g.files=await listMdFiles(g.handle);
-  }
-  renderFilesSidebar();
-}
-async function refreshAllDirs(){
-  await Promise.all(dirGroups.map(g=>{
-    if (g.handle) {
-      return syncDirWritePerm(g).then(()=>listMdFiles(g.handle)).then(f=>{g.files=f;});
-    }
-    if(g.isSingleFilesGroup){
-      g.hidden=false;
-      return Promise.all(g.files.map(async f=>{
-        try{await f.handle.getFile();f.hidden=false;return true;}
-        catch(e){return false;}
-      })).then(results=>{
-        g.files=g.files.filter((f,i)=>results[i]);
-      });
-    }
-    return Promise.resolve();
-  }));
-  renderFilesSidebar();
-}
-async function openFromHandle(fh,dirH){
-  if(!await prepareToLeaveCurrentFile('Discard unsaved changes?'))return;
-  try{
-    const p = await fh.queryPermission({mode: 'read'});
-    if (p !== 'granted') {
-      const r = await fh.requestPermission({mode: 'read'});
-      if (r !== 'granted') {
-        alert('Permission to read file was denied.');
-        return;
-      }
-    }
-    const file=await fh.getFile();
-    const text=await file.text();
-    currentFH=fh; currentDirH=dirH;
-    const currentGroup=dirGroups.find(g=>g.handle===dirH);
-    if(currentGroup)await syncDirWritePerm(currentGroup);
-    
-    if (dirH === null) {
-      let singleFilesGroup = dirGroups.find(g => g.isSingleFilesGroup);
-      if (!singleFilesGroup) {
-        singleFilesGroup = {
-          handle: null,
-          name: "Individual Files",
-          files: [],
-          open: true,
-          writable: false,
-          isSingleFilesGroup: true
-        };
-        dirGroups.push(singleFilesGroup);
-      }
-      if (!singleFilesGroup.files.some(f => f.name === fh.name)) {
-        singleFilesGroup.files.push({ name: fh.name, handle: fh });
-      }
-    }
-    
-    const stayInEditMode=isEditing;
-    render(text,file.name);
-    savedMd=text;
-    if(stayInEditMode && cmEditor){
-      setEditorValueClean(text);
-      editorFname.textContent=currentName;
+    try{await refreshGroup(g);}
+    catch(e){showFileNotice('Could not refresh '+g.name+': '+e.message);}
+    renderFilesSidebar();
+    await saveSession();
+    if(activeDocument?.group===g){
+      activeDocument.writable=await checkWritePerm(activeDocument.entry.handle);
       updateSaveUI();
-      cmEditor.scrollTo(null,0);
-      previewPane.scrollTop=0;
-      setScrollLinked(scrollLinkedPref);
-      setTimeout(()=>{cmEditor.refresh();invalidateScrollAnchors();syncScrollFromEditor();},50);
+    }
+    return true;
+  });
+}
+async function refreshGroup(g){
+  if(!dirGroups.includes(g))return;
+  if(g.handle){
+    g.writable=await checkWritePerm(g.handle);
+    await reconcileDirectoryFiles(g,await listMdFiles(g.handle));
+    g.files.forEach(file=>{file.hidden=false;});
+  }else{
+    const keep=await Promise.all(g.files.map(async file=>{
+      if(!file.handle)return true;
+      try{await file.handle.getFile();return true;}
+      catch(e){return e.name!=='NotFoundError';}
+    }));
+    g.files=g.files.filter((_,index)=>keep[index]);
+    g.files.forEach(file=>{file.hidden=false;});
+    g.hidden=false;
+  }
+}
+function refreshDir(g){
+  return queueFileOperation(async()=>{
+    try{await refreshGroup(g);}
+    catch(e){showFileNotice('Could not refresh '+g.name+': '+e.message);}
+    renderFilesSidebar();
+    await saveSession();
+  });
+}
+function refreshAllDirs(){
+  return queueFileOperation(async()=>{
+    for(const g of dirGroups){
+      try{await refreshGroup(g);}
+      catch(e){showFileNotice('Some directories could not be refreshed. Grant access in the sidebar.');}
     }
     renderFilesSidebar();
-    document.getElementById('tb-refresh').style.display='';
     await saveSession();
-  }catch(e){alert('Could not read file: '+e.message);}
+  });
 }
-
-async function loadDroppedFileIfIdle(fh){
-  if(currentMd||isEditing||currentFH)return;
-  await openFromHandle(fh,null);
+async function openFromSidebar(group,file){
+  if(await activateEntry(file,group)){
+    renderFilesSidebar();
+    await saveSession();
+  }
 }
-
 async function refreshCurrentFile(){
-  if(!currentFH)return;
-  if(!await prepareToLeaveCurrentFile('Discard unsaved changes and reload?'))return;
+  const doc=activeDocument;
+  if(!doc?.entry.handle||doc.reloading)return;
+  doc.reloading=true;
   try{
-    const p = await currentFH.queryPermission({mode: 'read'});
-    if (p !== 'granted') {
-      const r = await currentFH.requestPermission({mode: 'read'});
-      if (r !== 'granted') {
-        render(readPermissionMessage(currentFH.name), currentFH.name);
-        return;
-      }
+    if(await activateEntry(doc.entry,doc.group,{reload:true})){
+      renderFilesSidebar();
+      await saveSession();
     }
-    const file=await currentFH.getFile();
-    const text=await file.text();
-    render(text,file.name);
-    savedMd=text;
-    if(isEditing)setEditorValueClean(text);
-  }catch(e){alert('Refresh failed: '+e.message);}
+  }finally{
+    doc.reloading=false;
+  }
+}
+function isVisibleEntry(group,entry){
+  return !group||(!group.hidden&&!entry.hidden&&dirGroups.includes(group)&&group.files.includes(entry));
 }
 document.getElementById('tb-refresh').addEventListener('click',refreshCurrentFile);
 
@@ -1044,11 +1125,23 @@ function selectFilesTab(){
   sbPanelToc.style.display='none';
 }
 document.getElementById('sb-add-dir').addEventListener('click',async()=>{
-  if(!fsaOK){alert('Directory picker requires Chrome or Edge.');return;}
+  if(!directoryPickerOK)return;
   try{
     const handle=await window.showDirectoryPicker({mode:'readwrite'});
-    await addDirectory(handle,true);
-  }catch(e){if(e.name!=='AbortError')console.error(e);}
+    await queueFileOperation(async()=>{
+      const {group,added}=await importDirectory(handle);
+      if(!added){
+        group.handle=handle;
+        group.open=true;
+        await refreshGroup(group);
+      }
+      setSidebar(true);
+      selectFilesTab();
+      showFileNotice('');
+      renderFilesSidebar();
+      await saveSession();
+    });
+  }catch(e){if(e.name!=='AbortError')showFileNotice('Could not add directory: '+e.message);}
 });
 document.getElementById('sb-refresh-all').addEventListener('click',refreshAllDirs);
 
@@ -1087,19 +1180,10 @@ async function createFile(g,name,cleanup){
       if(!ok){alert('Write permission required to create files.');return;}
     }
     const fh=await g.handle.getFileHandle(name,{create:true});
-    // Write empty content if new
-    try{
-      const existing=await fh.getFile();
-      if(existing.size===0){
-        const w=await fh.createWritable();
-        await w.write(`# ${name.replace(/\.md$/i,'')}\n\n`);
-        await w.close();
-      }
-    }catch(e){}
     cleanup();
     await refreshDir(g);
-    await openFromHandle(fh,g.handle);
-    await saveSession();
+    const entry=await findFileEntry(fh);
+    if(entry)await openFromSidebar(entry.group,entry.file);
   }catch(e){alert('Create failed: '+e.message);}
 }
 
@@ -1112,7 +1196,7 @@ function renderFilesSidebar(){
   sbEmpty.style.display='none';
   sbBody.innerHTML='';
 
-  dirGroups.forEach((g,gi)=>{
+  dirGroups.forEach(g=>{
     if(g.hidden)return;
     const wrap=document.createElement('div');
     wrap.className='dir-group';
@@ -1154,27 +1238,19 @@ function renderFilesSidebar(){
     label.textContent=g.name;
     label.title=dirLocationLabel(g);
     const chevron=hdr.querySelector('.dir-chevron');
-    chevron.addEventListener('click',async e=>{
-      e.stopPropagation();
+    function toggleGroup(){
       g.open=!g.open;
-      if(g.open && g.files.length===0 && g.handle){
-        try{
-          g.files=await listMdFiles(g.handle);
-        }catch(err){}
+      if(g.open&&g.handle&&!g.listed){
+        queueFileOperation(async()=>{
+          if(!dirGroups.includes(g))return;
+          try{await reconcileDirectoryFiles(g,await listMdFiles(g.handle));}catch(e){}
+          renderFilesSidebar();
+        });
       }
       renderFilesSidebar();
-      await saveSession();
-    });
-    hdr.addEventListener('click',async ()=>{
-      g.open=!g.open;
-      if(g.open && g.files.length===0 && g.handle){
-        try{
-          g.files=await listMdFiles(g.handle);
-        }catch(err){}
-      }
-      renderFilesSidebar();
-      await saveSession();
-    });
+    }
+    chevron.addEventListener('click',e=>{e.stopPropagation();toggleGroup();});
+    hdr.addEventListener('click',toggleGroup);
 
     const actions=hdr.querySelectorAll('.dir-action');
     if(actions.length > 0) {
@@ -1192,7 +1268,7 @@ function renderFilesSidebar(){
           actions[2].addEventListener('click',async e=>{
             e.stopPropagation();
             if(confirm(`Unload directory "${g.name}" from the sidebar? Add it again to reload it.`)) {
-              await unloadDirectoryGroup(g,gi);
+              await unloadDirectoryGroup(g);
             }
           });
         } else {
@@ -1201,7 +1277,7 @@ function renderFilesSidebar(){
           actions[2].addEventListener('click',async e=>{
             e.stopPropagation();
             if(confirm(`Unload directory "${g.name}" from the sidebar? Add it again to reload it.`)) {
-              await unloadDirectoryGroup(g,gi);
+              await unloadDirectoryGroup(g);
             }
           });
         }
@@ -1234,13 +1310,13 @@ function renderFilesSidebar(){
           row.className='file-row';
           const btn=document.createElement('button');
           btn.className='file-item';
-          if(currentFH===f.handle) btn.classList.add('active');
+          if(activeDocument?.entry===f)btn.classList.add('active');
           const label=document.createElement('span');
           label.className='file-label';
           label.textContent=f.name;
           btn.appendChild(label);
           btn.title=fileLocationLabel(g,f);
-          btn.addEventListener('click',()=>openFromHandle(f.handle,g.handle));
+          btn.addEventListener('click',()=>openFromSidebar(g,f));
           btn.addEventListener('contextmenu',e=>showFileContextMenu(e,g,f));
           const rm=document.createElement('button');
           rm.className='file-remove';
@@ -1262,30 +1338,32 @@ function renderFilesSidebar(){
 }
 
 // ── TOC panel ──────────────────────────────────────────────
-async function hideIndividualFilesGroup(g){
-  const clearsCurrent=currentDirH===null&&currentFH&&await isHandleInSidebar(currentFH);
-  g.hidden=true;
-  g.files.forEach(f=>{f.hidden=true;});
-  if(clearsCurrent)await clearCurrentSessionFile();
-  renderFilesSidebar();
-  await saveSession();
+function removeFromSidebar(matches,remove){
+  const intent=++documentIntent;
+  return queueFileOperation(async()=>{
+    const doc=activeDocument;
+    const clearsCurrent=doc&&matches(doc);
+    if(clearsCurrent){
+      if(!await prepareToLeaveCurrentFile(doc,'Discard unsaved changes?',{intent}))return;
+      if(intent!==documentIntent||doc!==activeDocument)return;
+      clearDocument();
+    }
+    remove();
+    renderFilesSidebar();
+    await saveSession();
+  });
 }
-
-async function unloadDirectoryGroup(g,gi){
-  const clearsCurrent=currentDirH===g.handle;
-  dirGroups.splice(gi,1);
-  if(clearsCurrent)await clearCurrentSessionFile();
-  renderFilesSidebar();
-  updateSaveUI();
-  await saveSession();
+function hideIndividualFilesGroup(g){
+  return removeFromSidebar(doc=>doc.group===g,()=>{
+    g.hidden=true;
+    g.files.forEach(file=>{file.hidden=true;});
+  });
 }
-
-async function hideFileFromView(f){
-  const clearsCurrent=await isCurrentFileHandle(f.handle);
-  f.hidden=true;
-  if(clearsCurrent)await clearCurrentSessionFile();
-  renderFilesSidebar();
-  await saveSession();
+function unloadDirectoryGroup(g){
+  return removeFromSidebar(doc=>doc.group===g,()=>{dirGroups=dirGroups.filter(group=>group!==g);});
+}
+function hideFileFromView(file){
+  return removeFromSidebar(doc=>doc.entry===file,()=>{file.hidden=true;});
 }
 
 let contextFile=null;
@@ -1319,7 +1397,7 @@ const outlineSelector='h2,h3,h4';
 function buildTOCPanel(){
   sbToc.innerHTML='';
   tocHeadings=Array.from(mdOut.querySelectorAll(outlineSelector));
-  setTabCount(1,currentMd?tocHeadings.length:0);
+  setTabCount(1,tocHeadings.length);
   if(tocHeadings.length===0){sbTocEmpty.style.display='block';return;}
   sbTocEmpty.style.display='none';
   tocHeadings.forEach((h,index)=>{
@@ -1713,9 +1791,10 @@ function renderMarkdownBody(md){
 }
 function schedulePreviewRender(){
   clearTimeout(previewTimer);
+  const doc=activeDocument;
   previewTimer=setTimeout(()=>{
-    if(!cmEditor)return;
-    renderMarkdownBody(cmEditor.getValue());
+    if(!doc||doc!==activeDocument||!isEditing)return;
+    renderMarkdownBody(doc.text);
     syncScrollFromEditor();
   },140);
 }
@@ -1758,7 +1837,10 @@ function render(md,filename){
     tbSplitView.style.display='';
   }
   tbFile.textContent=currentName;
-  ['tb-copy-html','tb-export','tb-print','tb-edit'].forEach(id=>{const el=document.getElementById(id);if(el)el.style.display='';});
+  ['tb-copy-html','tb-export','tb-print','tb-edit'].forEach(id=>{
+    document.getElementById(id).style.display=activeDocument?.unavailable?'none':'';
+  });
+  if(activeDocument?.unavailable)tbSplitView.style.display='none';
   setTabCount(1,hCount);
   if(splitViewOpen){
     renderSecondView();
@@ -1804,9 +1886,9 @@ function initCodeMirror(){
     },
   });
   cmEditor.on('change',()=>{
-    if(!isEditing)return;
+    if(!isEditing||!activeDocument)return;
     if(suppressEditorChange)return;
-    setDirty(true);
+    activeDocument.text=cmEditor.getValue();
     updateSaveUI();
     scheduleAutoSave();
     schedulePreviewRender();
@@ -1814,7 +1896,18 @@ function initCodeMirror(){
   cmEditor.on('scroll',syncScrollFromEditor);
 }
 
+function refreshEditorLayout(doc,focus=false){
+  setTimeout(()=>{
+    if(!isEditing||doc!==activeDocument)return;
+    cmEditor.refresh();
+    invalidateScrollAnchors();
+    syncScrollFromEditor();
+    if(focus)cmEditor.focus();
+  },50);
+}
 function enterEditMode(){
+  const doc=activeDocument;
+  if(!doc||doc.unavailable)return;
   initCodeMirror();
   setSplitView(false);
   tbSplitView.style.display='none';
@@ -1823,18 +1916,18 @@ function enterEditMode(){
   viewContainer.style.display='none';
   editContainer.classList.add('active');
   isEditing=true;
-  setEditorValueClean(currentMd);
+  if(cmEditor.getValue()!==doc.text)setEditorValue(doc.text);
   editorFname.textContent=currentName;
   updateSaveUI();
   document.getElementById('tb-edit').classList.add('on');
-  document.getElementById('tb-save').style.display='';
+  document.getElementById('tb-save').style.display=doc.entry.handle?'':'none';
   tbAutoSave.style.display='';
   tbScrollLink.style.display='';
   setScrollLinked(scrollLinkedPref);
-  setTimeout(()=>{cmEditor.refresh();invalidateScrollAnchors();syncScrollFromEditor();cmEditor.focus();},50);
+  refreshEditorLayout(doc,true);
 }
 
-function exitEditMode(){
+function leaveEditLayout(){
   clearTimeout(previewTimer);
   viewPrimary.appendChild(docWrap);
   editContainer.classList.remove('active');
@@ -1844,11 +1937,11 @@ function exitEditMode(){
   document.getElementById('tb-save').style.display='none';
   tbAutoSave.style.display='none';
   tbScrollLink.style.display='none';
-  // Re-render from current editor content so view stays in sync
-  if(cmEditor){
-    currentMd=cmEditor.getValue();
-  }
-  render(currentMd, currentName);
+}
+function exitEditMode(){
+  leaveEditLayout();
+  if(activeDocument)render(activeDocument.text,activeDocument.name);
+  updateSaveUI();
 }
 
 document.getElementById('tb-edit').addEventListener('click',()=>{
@@ -1857,118 +1950,105 @@ document.getElementById('tb-edit').addEventListener('click',()=>{
 });
 
 // ── Save ──────────────────────────────────────────────────
-function setDirty(dirty){
-  isDirty=dirty;
-  if(!dirty&&hasUnsavedEditorChanges())isDirty=true;
-  tbDirty.style.display=isDirty?'':'none';
-  if(isEditing&&isDirty){
-    saveStatus.className='dirty';
-    saveStatus.textContent='● Unsaved';
-  }
+function showFileNotice(message){
+  accessNotice=message;
+  updateSaveUI();
 }
-async function updateSaveUI(){
-  if(!isEditing)return;
-  if(!isDirty&&hasUnsavedEditorChanges())isDirty=true;
-  const g=dirGroups.find(g=>g.handle===currentDirH);
-  let canWrite = false;
-  if (g) {
-    canWrite = g.writable;
-  } else if (currentFH && currentDirH === null) {
-    try {
-      const p = await currentFH.queryPermission({mode: 'readwrite'});
-      canWrite = (p === 'granted');
-    } catch(e) {
-      canWrite = false;
-    }
+function updateSaveUI(){
+  const doc=activeDocument;
+  const dirty=isDirty(doc);
+  const notice=doc?.issue||accessNotice||doc?.unavailable||
+    (doc&&!doc.entry.handle?'This copy is not linked to a file on disk. Edits are not saved.':'');
+  const sidebarStatus=document.getElementById('sb-file-status');
+  sidebarStatus.hidden=!!doc||!notice;
+  sidebarStatus.textContent=notice;
+  for(const status of document.querySelectorAll('.doc-notice')){
+    status.hidden=!notice;
+    status.textContent=notice;
   }
-  
-  if(canWrite){
-    saveStatus.className='save-status';
-    saveStatus.textContent=isDirty?'● Unsaved':'✓ Saved';
-    saveStatus.className=isDirty?'dirty':'saved';
-  } else {
-    saveStatus.className='readonly';
-    saveStatus.textContent='Read only';
-  }
+  tbDirty.style.display=dirty?'':'none';
+  const [state,label]=doc?.issue?['dirty','Save paused']:
+    doc?.saving?['saving','Saving...']:
+    dirty?['dirty','Unsaved']:
+    doc?.writable?['saved','Saved']:['readonly','Read only'];
+  saveStatus.className=state;
+  saveStatus.textContent=label;
 }
-function scheduleAutoSave(){
+function scheduleAutoSave(doc=activeDocument){
   clearTimeout(saveTimer);
-  if(!autoSaveEnabled)return;
-  const g=dirGroups.find(g=>g.handle===currentDirH);
-  if(g) {
-    if(!g.writable) return;
-  }
-  saveTimer=setTimeout(()=>saveCurrentFile(true),1500);
+  if(!autoSaveEnabled||!doc?.entry.handle||doc.unavailable||doc.issue||doc.reloading||!isDirty(doc))return;
+  saveTimer=setTimeout(()=>saveCurrentFile(true,doc),1500);
 }
-
 function setAutoSave(enabled){
   autoSaveEnabled=enabled;
-  localStorage.setItem('mdEditorAutoSave',enabled?'true':'false');
+  try{localStorage.setItem('mdEditorAutoSave',enabled?'true':'false');}catch(e){}
   tbAutoSave.classList.toggle('on',enabled);
+  tbAutoSave.setAttribute('aria-pressed',String(enabled));
   tbAutoSave.title=enabled?'Auto-save is on':'Auto-save is off';
   document.getElementById('i-autosave-on').style.display=enabled?'block':'none';
   document.getElementById('i-autosave-off').style.display=enabled?'none':'block';
-  if(enabled&&isDirty)scheduleAutoSave();
-  if(!enabled)clearTimeout(saveTimer);
+  if(enabled)scheduleAutoSave();
+  else clearTimeout(saveTimer);
 }
 setAutoSave(autoSaveEnabled);
 tbAutoSave.addEventListener('click',()=>setAutoSave(!autoSaveEnabled));
 
-async function saveCurrentFile(auto){
-  if(!currentFH)return;
-  const g=dirGroups.find(g=>g.handle===currentDirH);
-  let canWrite = false;
-  
-  if (g) {
-    if(!g.writable){
-      const ok=await unlockDir(g);
-      if(!ok)return;
-    }
-    canWrite = true;
-  } else if (currentDirH === null) {
-    try {
-      const p = await currentFH.queryPermission({mode: 'readwrite'});
-      if (p === 'granted') {
-        canWrite = true;
-      } else {
-        const r = await currentFH.requestPermission({mode: 'readwrite'});
-        canWrite = (r === 'granted');
+function saveCurrentFile(auto=false,doc=activeDocument){
+  const handle=doc?.entry.handle;
+  if(doc!==activeDocument||!handle||doc.unavailable||doc.reloading||(!isDirty(doc)&&!doc.pending))return;
+  if(auto){
+    if(!autoSaveEnabled||doc.issue)return;
+    if(doc.pending)return doc.pending;
+  }
+  clearTimeout(saveTimer);
+  const content=doc.text;
+  const write=async()=>{
+    if(doc!==activeDocument||(auto&&(!autoSaveEnabled||doc.issue))||doc.saved===content)return;
+    doc.saving=true;
+    updateSaveUI();
+    let writable;
+    try{
+      doc.writable=await (auto?checkWritePerm(handle):requestWritePerm(handle));
+      if(!doc.writable){
+        if(auto&&!doc.issue)accessNotice='Auto Save needs write access. Click Save to grant it.';
+        else if(!auto&&!doc.issue)doc.issue='Write access was not granted. Your edits are still open.';
+        return;
       }
-    } catch(e) {
-      canWrite = false;
+      const encoded=new TextEncoder().encode((doc.bom?'\uFEFF':'')+content.replace(/\n/g,doc.eol));
+      const nextFingerprint=await fingerprint(encoded);
+      let diskFingerprint;
+      try{diskFingerprint=await fingerprint(new Uint8Array(await (await handle.getFile()).arrayBuffer()));}
+      catch(e){
+        doc.issue='Cannot verify the file on disk. Your edits were not saved.';
+        return;
+      }
+      if(!sameFingerprint(doc.fingerprint,diskFingerprint)){
+        doc.issue='File changed on disk. Your edits were not saved. Reload to use the disk version.';
+        return;
+      }
+      writable=await handle.createWritable();
+      await writable.write(encoded);
+      await writable.close();
+      writable=null;
+      doc.saved=content;
+      doc.fingerprint=nextFingerprint;
+      doc.issue='';
+      if(doc===activeDocument)accessNotice='';
+    }catch(e){
+      if(writable)await writable.abort().catch(()=>{});
+      doc.issue='Save failed: '+e.message;
+    }finally{
+      doc.saving=false;
+      if(doc===activeDocument)updateSaveUI();
     }
-  }
-  
-  if(!canWrite){
-    if(!auto) alert('Cannot save: write permission was denied.');
-    return;
-  }
-  
-  const content=cmEditor?cmEditor.getValue():currentMd;
-  try{
-    saveStatus.className='saving';
-    saveStatus.textContent='Saving…';
-    const writable=await currentFH.createWritable();
-    await writable.write(content);
-    await writable.close();
-    currentMd=content;
-    savedMd=content;
-    if(cmEditor&&cmEditor.getValue()!==currentMd){
-      setDirty(true);
-      updateSaveUI();
-      return;
-    }
-    setDirty(false);
-    cmEditor&&cmEditor.clearHistory();
-    saveStatus.className='saved';
-    saveStatus.textContent='✓ Saved';
-    setTimeout(()=>{if(!isDirty)updateSaveUI();},2000);
-    await saveSession();
-  }catch(e){
-    saveStatus.className='dirty';
-    saveStatus.textContent='Save failed';
-    if(!auto)alert('Save failed: '+e.message);
-  }
+  };
+  const pending=doc.pending?doc.pending.then(write):write();
+  doc.pending=pending;
+  return pending.finally(()=>{
+    if(doc.pending!==pending)return;
+    doc.pending=null;
+    if(doc===activeDocument&&doc.writable&&isDirty(doc)&&doc.text!==content)scheduleAutoSave(doc);
+  });
 }
 document.getElementById('tb-save').addEventListener('click',()=>saveCurrentFile(false));
 
@@ -2070,61 +2150,50 @@ document.addEventListener('mouseup',()=>{
 });
 
 // ── File I/O ────────────────────────────────────────────────
-document.getElementById('browse-link').addEventListener('click',()=>fileInput.click());
-document.getElementById('tb-open').addEventListener('click',()=>fileInput.click());
+async function pickFiles(){
+  if(!filePickerOK){fileInput.click();return;}
+  const intent=++documentIntent;
+  try{
+    const handles=await window.showOpenFilePicker({
+      multiple:true,
+      types:[{description:'Markdown and text',accept:{'text/markdown':['.md','.markdown'],'text/plain':['.txt']}}],
+    });
+    const files=handles.filter(handle=>isOpenableName(handle.name)).map(handle=>({handle}));
+    await importBatch(files,{intent,open:'selected',reveal:true});
+  }catch(e){
+    if(e.name==='AbortError')return;
+    showFileNotice('Could not open the file picker: '+e.message);
+  }
+}
+document.getElementById('browse-link').addEventListener('click',pickFiles);
+document.getElementById('tb-open').addEventListener('click',pickFiles);
 fileInput.addEventListener('change',e=>{
-  if(e.target.files[0])readFileFallback(e.target.files[0]);
+  const files=Array.from(e.target.files||[]).filter(file=>isOpenableName(file.name)).map(blob=>({blob}));
   fileInput.value='';
+  if(files.length)importBatch(files,{intent:++documentIntent,open:'selected',reveal:true});
 });
 
-async function readFileFallback(file){
-  if(!await prepareToLeaveCurrentFile('Discard unsaved changes?'))return;
-  const r=new FileReader();
-  r.onload=e=>{
-    if(isEditing) exitEditMode();
-    currentFH=null;currentDirH=null;
-    document.getElementById('tb-refresh').style.display='none';
-    render(e.target.result,file.name);
-  };
-  r.readAsText(file);
+function captureDroppedItems(transfer){
+  const items=Array.from(transfer.items||[]).filter(item=>item.kind==='file');
+  if(!items.length)return Promise.resolve(Array.from(transfer.files||[])
+    .filter(file=>isMarkdownName(file.name)).map(blob=>({blob})));
+  // The browser only exposes these handles during this drop event.
+  return Promise.all(items.map(async item=>{
+    let handleRequest;
+    try{handleRequest=item.getAsFileSystemHandle?.();}catch(e){}
+    let blob;
+    try{blob=item.getAsFile();}catch(e){}
+    let handle;
+    try{handle=await handleRequest;}catch(e){}
+    if(handle?.kind==='directory'||(handle?.kind==='file'&&isMarkdownName(handle.name)))return {handle};
+    return blob&&isMarkdownName(blob.name)?{blob}:null;
+  }));
 }
-
-async function handleDrop(e){
+function handleDrop(e){
   e.preventDefault();
   e.stopPropagation();
-  dragDepth=0;
-  bodyEl.classList.remove('drag-active');
-  if(fsaOK){
-    const items = e.dataTransfer.items;
-    for(let i=0; i<items.length; i++){
-      const item = items[i];
-      if(item.kind!=='file')continue;
-      try{
-        const handle=await item.getAsFileSystemHandle();
-        if(handle.kind==='directory') await addDirectory(handle);
-        else if(handle.kind==='file'&&/\.(md|markdown)$/i.test(handle.name)){
-          await addSingleFileHandle(handle);
-          await loadDroppedFileIfIdle(handle);
-        }
-      }catch(err){}
-    }
-  } else {
-    const files=Array.from(e.dataTransfer.files||[]).filter(file=>/\.(md|markdown|txt)$/i.test(file.name));
-    if(files.length>1&&'showOpenFilePicker' in window){
-      alert('Your browser did not expose handles for this multi-file drop. Select the same files in the picker so they can be added to the sidebar.');
-      try{
-        const handles=await window.showOpenFilePicker({
-          multiple:true,
-          types:[{description:'Markdown files',accept:{'text/markdown':['.md','.markdown'], 'text/plain':['.txt']}}]
-        });
-        await addFilePickerHandles(handles);
-      }catch(err){}
-    } else {
-      for(const file of files){
-        if(!currentMd&&!isEditing&&!currentFH)readFileFallback(file);
-      }
-    }
-  }
+  clearDragUI();
+  importBatch(captureDroppedItems(e.dataTransfer));
 }
 function isFileDrag(e){
   return Array.from(e.dataTransfer?.types||[]).includes('Files');
@@ -2133,7 +2202,7 @@ function isSidebarDrop(e){
   return !!e.target.closest('#sidebar');
 }
 function isLandingDropAllowed(){
-  return dropZone.style.display!=='none'&&!currentMd&&!currentFH&&!isEditing;
+  return !activeDocument&&dropZone.style.display!=='none';
 }
 function canAcceptDrop(e){
   return isSidebarDrop(e)||isLandingDropAllowed();
@@ -2183,17 +2252,26 @@ window.addEventListener('blur',()=>{
 });
 
 // ── Paste render ─────────────────────────────────────────────
-document.getElementById('render-btn').addEventListener('click',()=>{
-  const md=pasteInput.value.trim();
-  if(md){
-    if(isEditing) exitEditMode();
-    currentFH=null;currentDirH=null;
-    document.getElementById('tb-refresh').style.display='none';
-    render(md,'Pasted content');
-  }
-});
+async function renderPastedText(){
+  const text=pasteInput.value;
+  if(!text.trim())return;
+  const intent=++documentIntent;
+  await startup;
+  const previous=activeDocument;
+  if(!await prepareToLeaveCurrentFile(previous,'Discard unsaved changes?',{intent}))return;
+  if(intent!==documentIntent||previous!==activeDocument)return;
+  const doc=makeDocument({name:'Pasted content'},null);
+  doc.saved=doc.text=normalizeText(text);
+  showDocument(doc);
+  renderFilesSidebar();
+  await saveSession();
+}
+document.getElementById('render-btn').addEventListener('click',renderPastedText);
 pasteInput.addEventListener('keydown',e=>{
-  if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){const md=pasteInput.value.trim();if(md)render(md,'Pasted content');}
+  if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){
+    e.preventDefault();
+    renderPastedText();
+  }
 });
 
 // ── Copy code ───────────────────────────────────────────────
@@ -2247,7 +2325,7 @@ document.addEventListener('keydown',e=>{
   
   if((e.ctrlKey||e.metaKey)&&(e.key==='e'||e.key==='E')){
     e.preventDefault();
-    if(currentFH||currentMd){
+    if(activeDocument&&!activeDocument.unavailable){
       if(isEditing) exitEditMode();
       else enterEditMode();
     }
@@ -2261,7 +2339,7 @@ document.addEventListener('keydown',e=>{
 
   if(inInput) return;
 
-  if((e.ctrlKey||e.metaKey)&&e.key==='o'){e.preventDefault();fileInput.click();}
+  if((e.ctrlKey||e.metaKey)&&e.key==='o'){e.preventDefault();pickFiles();}
   if(e.key==='e'||e.key==='E')setSidebar(!sidebarOpen);
   if(e.key==='r'||e.key==='R')refreshCurrentFile();
   if(e.key==='Escape'&&sidebarOpen)setSidebar(false);
@@ -2271,8 +2349,8 @@ document.addEventListener('keydown',e=>{
 renderFilesSidebar();
 setTabCount(1,0);
 setSidebar(true);
-if(!fsaOK) document.getElementById('sb-no-fsa').style.display='block';
-loadSession();
+document.getElementById('sb-add-dir').disabled=!directoryPickerOK;
+startup=loadSession(documentIntent);
 
 })();
 </script>

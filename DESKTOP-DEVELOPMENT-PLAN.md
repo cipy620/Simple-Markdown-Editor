@@ -1,6 +1,6 @@
 # MD File Editor Desktop Development Plan
 
-Status: The Step 2 offline editor build and file-handle probe are verified locally and await review. Step 3 has not started.
+Status: Step 3 is implemented. Automated file-workflow checks passed; native picker save-back and an Explorer drag into the app still need confirmation.
 
 ## Release target
 
@@ -63,6 +63,8 @@ Maintain two deliverables from the same editor source: one `markdown-renderer.ht
 **Acceptance.** Drop batches in Chromium and desktop. Cover an empty editor, an open zero-byte file, and an unsaved document. Verify duplicates across sidebar groups, equal filenames in different folders, directories, an unavailable item, and rejected drops outside allowed regions. Check browser fallback separately. Exercise a delayed save during file switching, a failed save, edit-to-view transitions, dirty unload, and restore of both a standalone file and a directory file. Verify existing session records still load and an IndexedDB failure completes startup with a visible status.
 
 **Depends on S2 for hardened rendering and desktop verification.** The browser drop fix itself can be developed independently. In the approved sequence it enters at Step 3. Review the active-document behavior and shared batch import contract before S4.
+
+**Result.** Packaged WebView2 tests covered drop-event timing, handle rejection, duplicate names, dirty and zero-byte documents, same-size external edits, missing files, delayed saves, stale file reads, and session restart. The native picker opened; full selection and save-back, and a physical Explorer drop into the editor, were not verified in this step.
 
 ## Step 4. Receive batches from File Explorer
 

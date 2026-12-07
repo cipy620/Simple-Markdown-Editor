@@ -1,6 +1,6 @@
 # MD File Editor Desktop Development Plan
 
-Status: Step 4 is implemented and awaits review. Windows Shell handoff and close protection passed with disposable files. Step 5 has not started.
+Status: The Step 5 release candidate is built and ready for local review. See the [verification results and remaining manual checks](desktop/README.md#release-verification) before public distribution.
 
 ## Release target
 
@@ -89,6 +89,8 @@ Use the WebView2 host's file-handle API to pass only the selected files to the t
 **Acceptance.** Deliver `MDFileEditor.exe`, reproducible build instructions, Send to instructions, and a verification summary. The release passes when a multi-file Explorer selection appears in one editor window while any work already on screen stays intact. Verify startup and file operations on Windows using the packaged artifact.
 
 **Licensing gate.** Compare the components actually shipped in the final executable against the reviewed inventory. On the copy-only build, open **Licenses** offline and verify the complete required texts are present and readable. A missing notice, unverified redistribution right, or unmet license condition blocks handoff.
+
+**Result.** Both editions passed local verification, including single-file startup, save conflicts on real files, and the offline licensing gate. The [desktop handoff](desktop/README.md) records the candidate hash, build commands, Explorer setup, and manual checks still open. No installer, shell registration, or public release was created.
 
 **Depends on S1 through S4.** Review the actual executable and results before any public distribution.
 

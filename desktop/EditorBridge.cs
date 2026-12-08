@@ -27,6 +27,7 @@ internal sealed class EditorBridge
     private TaskCompletionSource<string>? closeReply;
     private Guid closeId;
     private bool pickerOpen;
+    private readonly Dictionary<Guid, string> reselectedFiles = new();
     internal bool HasPendingImports => waiting.Count != 0;
     internal bool CanOpenFromMenu => ready && !importsPaused && !pickerOpen && EditorContent.IsEditorPage(core.Source);
 
@@ -99,7 +100,7 @@ internal sealed class EditorBridge
         try
         {
             var json = args.WebMessageAsJson;
-            if (json.Length > 512)
+            if (json.Length > DocumentWrite.MaxEncodedLength + 512)
                 return;
             using var message = JsonDocument.Parse(json);
             var body = message.RootElement;
@@ -121,12 +122,22 @@ internal sealed class EditorBridge
             }
             if (!body.TryGetProperty("id", out var id) || id.ValueKind != JsonValueKind.String || !id.TryGetGuid(out var requestId))
                 return;
-            if (type.GetString() == "restore-file" && TryGetFileId(body, out var restoreId))
+            var operation = type.GetString();
+            if (operation is "check-write" or "save-file")
+                WriteDocument(requestId, body, operation == "save-file");
+            else if (json.Length > 512)
+                return;
+            else if (operation == "restore-file" && TryGetFileId(body, out var restoreId))
                 RestoreFile(requestId, restoreId);
+            else if (type.GetString() == "resolve-drop")
+                ResolveDrop(requestId, args);
             else if (type.GetString() == "restore-directory" && TryGetFileId(body, out var directoryId))
                 RestoreDirectory(requestId, directoryId);
             else if (type.GetString() == "forget-file" && ready && TryGetFileId(body, out var forgetId))
+            {
                 remembered.Forget(forgetId);
+                reselectedFiles.Remove(forgetId);
+            }
             else if (type.GetString() == "forget-directory" && ready && TryGetFileId(body, out var forgetDirectoryId))
                 rememberedDirectories.Forget(forgetDirectoryId);
             else if (type.GetString() == "pick-directory")
@@ -135,7 +146,8 @@ internal sealed class EditorBridge
                 {
                     pickerOpen = true;
                     var folder = TryGetFileId(body, out var folderId) ? rememberedDirectories.Find(folderId) : null;
-                    _ = owner.Dispatcher.BeginInvoke(() => PickDirectory(requestId, folder));
+                    var recovering = body.TryGetProperty("locate", out var locate) && locate.ValueKind == JsonValueKind.True;
+                    _ = owner.Dispatcher.BeginInvoke(() => PickDirectory(requestId, folder, recovering));
                 }
                 else
                     PostFileReply("picked-directory", requestId, [], [], [], "The folder picker is busy. Try again.");
@@ -145,8 +157,9 @@ internal sealed class EditorBridge
                 pickerOpen = true;
                 var path = TryGetFileId(body, out var locateId) ? remembered.Find(locateId) : null;
                 var locating = body.TryGetProperty("locate", out var locate) && locate.ValueKind == JsonValueKind.True;
+                var restoringWrite = body.TryGetProperty("restoreWrite", out var write) && write.ValueKind == JsonValueKind.True;
                 // WebView2 callbacks must return before a native modal dialog is shown.
-                _ = owner.Dispatcher.BeginInvoke(() => PickFiles(requestId, path, locating));
+                _ = owner.Dispatcher.BeginInvoke(() => PickFiles(requestId, path, locating, restoringWrite));
             }
             else if (type.GetString() == "pick-files")
             {
@@ -184,22 +197,110 @@ internal sealed class EditorBridge
             value.TryGetGuid(out id) && id != Guid.Empty;
     }
 
+    private string? ResolveWritePath(JsonElement body)
+    {
+        if (TryGetFileId(body, out var id))
+        {
+            var path = remembered.Find(id);
+            if (path != null)
+                return path;
+            if (reselectedFiles.TryGetValue(id, out var selected))
+                return selected;
+        }
+        if (!body.TryGetProperty("directoryId", out var dir) || dir.ValueKind != JsonValueKind.String ||
+            !dir.TryGetGuid(out var directoryId) || rememberedDirectories.Find(directoryId) is not { } folder ||
+            !body.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String ||
+            name.GetString() is not { Length: > 0 and <= 255 } filename ||
+            filename.EndsWith(' ') || filename.EndsWith('.') ||
+            filename.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            return null;
+        return RememberedFiles.Normalize(Path.Combine(folder, filename), allowText: false);
+    }
+
+    private void WriteDocument(Guid requestId, JsonElement body, bool save)
+    {
+        var result = "unknown";
+        try
+        {
+            if (ready && !pickerOpen && ResolveWritePath(body) is { } path)
+            {
+                if (!save)
+                {
+                    DocumentWrite.Check(path);
+                    result = "ok";
+                }
+                else if (body.TryGetProperty("baseline", out var baseline) && baseline.ValueKind == JsonValueKind.String &&
+                    baseline.GetString() is { Length: 64 } hash && body.TryGetProperty("content", out var content) &&
+                    content.ValueKind == JsonValueKind.String && content.GetString() is { Length: <= DocumentWrite.MaxEncodedLength } encoded)
+                    result = DocumentWrite.Save(path, hash, Convert.FromBase64String(encoded)) ?? "ok";
+                else
+                    result = "size";
+            }
+        }
+        catch (Exception ex) when (IsHandleError(ex) || ex is FormatException)
+        {
+            result = ex is FileNotFoundException or DirectoryNotFoundException ? "missing" :
+                ex is UnauthorizedAccessException ? "read-only" : "io";
+        }
+        if (EditorContent.IsEditorPage(core.Source))
+            core.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "write-result", id = requestId, result }));
+    }
+
     private CoreWebView2FileSystemHandle OpenHandle(string path) =>
         environment.CreateWebFileSystemFileHandle(path, CoreWebView2FileSystemHandlePermission.ReadWrite);
 
-    private void PostFileReply(string type, Guid id, List<object> handles, List<string> paths, List<Guid> fileIds, string? error = null)
+    private void PostFileReply(string type, Guid id, List<object> handles, List<string> paths, List<Guid> fileIds,
+        string? error = null, string? errorCode = null, List<int>? indexes = null)
     {
         if (!EditorContent.IsEditorPage(core.Source))
             return;
         try
         {
-            var json = JsonSerializer.Serialize(new { type, id, paths, fileIds, error });
+            var json = JsonSerializer.Serialize(new { type, id, paths, fileIds, error, errorCode, indexes });
             if (handles.Count == 0)
                 core.PostWebMessageAsJson(json);
             else
                 core.PostWebMessageAsJson(json, handles);
         }
         catch (Exception ex) when (IsHandleError(ex)) { }
+    }
+
+    private void ResolveDrop(Guid requestId, CoreWebView2WebMessageReceivedEventArgs args)
+    {
+        var handles = new List<object>();
+        var paths = new List<string>();
+        var ids = new List<Guid>();
+        var indexes = new List<int>();
+        if (!importsPaused && !pickerOpen && EditorContent.IsEditorPage(core.Source))
+        {
+            var objects = args.AdditionalObjects;
+            if (objects != null && objects.Count <= LaunchBatch.MaxFiles)
+            {
+                for (var i = 0; i < objects.Count; i++)
+                {
+                    try
+                    {
+                        // Only WebView2's native file objects can supply a path here.
+                        if (objects[i] is not CoreWebView2File file)
+                            continue;
+                        var path = RememberedFiles.NormalizeDirectory(file.Path);
+                        if (path == null)
+                            continue;
+                        var directory = Directory.Exists(path);
+                        if (!directory && (RememberedFiles.Normalize(path, allowText: false) == null || !File.Exists(path)))
+                            continue;
+                        var handle = directory ? OpenDirectoryHandle(path) : OpenHandle(path);
+                        var id = (directory ? rememberedDirectories : remembered).Add(path);
+                        handles.Add(handle);
+                        paths.Add(path);
+                        ids.Add(id);
+                        indexes.Add(i);
+                    }
+                    catch (Exception ex) when (IsHandleError(ex)) { }
+                }
+            }
+        }
+        PostFileReply("resolved-drop", requestId, handles, paths, ids, indexes: indexes);
     }
 
     private void RestoreFile(Guid requestId, Guid fileId)
@@ -237,7 +338,7 @@ internal sealed class EditorBridge
         var path = rememberedDirectories.Find(directoryId);
         if (path == null)
         {
-            PostFileReply("restored-directory", requestId, [], [], [], "This folder is no longer remembered. Use Add directory to select it again.");
+            PostFileReply("restored-directory", requestId, [], [], [], "This folder is no longer remembered.", "access");
             return;
         }
         try
@@ -246,20 +347,26 @@ internal sealed class EditorBridge
         }
         catch (Exception ex) when (IsHandleError(ex))
         {
-            var message = ex is FileNotFoundException or DirectoryNotFoundException
+            var missing = ex is FileNotFoundException or DirectoryNotFoundException;
+            var message = missing
                 ? "The folder was moved or is no longer at its saved location."
                 : "Windows could not open the folder at its saved location.";
-            PostFileReply("restored-directory", requestId, [], [], [], message);
+            PostFileReply("restored-directory", requestId, [], [], [], message,
+                missing ? "missing" : ex is UnauthorizedAccessException ? "access" : "error");
         }
     }
 
-    private void PickDirectory(Guid requestId, string? locatedPath)
+    private void PickDirectory(Guid requestId, string? locatedPath, bool recovering)
     {
         try
         {
             if (!ready || importsPaused || !owner.IsLoaded || !EditorContent.IsEditorPage(core.Source))
                 return;
-            var dialog = new OpenFolderDialog { Title = "Add Markdown folder", AddToRecent = false };
+            var dialog = new OpenFolderDialog
+            {
+                Title = recovering ? "Reselect Markdown folder" : "Add Markdown folder",
+                AddToRecent = false
+            };
             if (locatedPath != null && Directory.Exists(locatedPath))
                 dialog.InitialDirectory = locatedPath;
             if (dialog.ShowDialog(owner) != true)
@@ -270,8 +377,16 @@ internal sealed class EditorBridge
             var path = RememberedFiles.NormalizeDirectory(dialog.FolderName);
             if (path == null)
                 throw new InvalidOperationException();
+            if (recovering && locatedPath != null && !string.Equals(path, locatedPath, StringComparison.Ordinal))
+            {
+                PostFileReply("picked-directory", requestId, [], [], [],
+                    "Select the same folder, or use Add directory to add a different folder.", "different");
+                return;
+            }
             var handle = OpenDirectoryHandle(path);
-            PostFileReply("picked-directory", requestId, [handle], [path], [rememberedDirectories.Add(path)]);
+            // Legacy handles have no native ID to match. Do not remember a replacement on their behalf.
+            var directoryId = recovering && locatedPath == null ? Guid.Empty : rememberedDirectories.Add(path);
+            PostFileReply("picked-directory", requestId, [handle], [path], [directoryId]);
         }
         catch (Exception ex) when (IsHandleError(ex))
         {
@@ -280,7 +395,7 @@ internal sealed class EditorBridge
         finally { pickerOpen = false; }
     }
 
-    private void PickFiles(Guid requestId, string? locatedPath, bool locating)
+    private void PickFiles(Guid requestId, string? locatedPath, bool locating, bool restoringWrite)
     {
         try
         {
@@ -288,7 +403,7 @@ internal sealed class EditorBridge
                 return;
             var dialog = new OpenFileDialog
             {
-                Title = locating ? "Locate Markdown file" : "Open Markdown files",
+                Title = restoringWrite ? "Reselect file for editing" : locating ? "Locate Markdown file" : "Open Markdown files",
                 Filter = "Markdown and text (*.md;*.markdown;*.txt)|*.md;*.markdown;*.txt",
                 CheckFileExists = true,
                 Multiselect = !locating,
@@ -315,11 +430,24 @@ internal sealed class EditorBridge
                 var path = RememberedFiles.Normalize(selection, allowText: true);
                 if (path == null || paths.Count >= LaunchBatch.MaxFiles || !seen.Add(path) || !File.Exists(path))
                     continue;
+                if (restoringWrite && locatedPath != null && !string.Equals(path, locatedPath, StringComparison.Ordinal))
+                {
+                    PostFileReply("picked-files", requestId, [], [], [],
+                        "Select the same file to restore write access. Use Open to select a different file.");
+                    return;
+                }
                 try
                 {
                     handles.Add(OpenHandle(path));
                     paths.Add(path);
-                    fileIds.Add(remembered.Add(path));
+                    if (restoringWrite && locatedPath == null)
+                    {
+                        var grant = Guid.NewGuid();
+                        reselectedFiles.Add(grant, path);
+                        fileIds.Add(grant);
+                    }
+                    else
+                        fileIds.Add(remembered.Add(path));
                 }
                 catch (Exception ex) when (IsHandleError(ex)) { }
             }

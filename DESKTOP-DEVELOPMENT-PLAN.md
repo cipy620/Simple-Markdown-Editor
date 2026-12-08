@@ -110,6 +110,43 @@ Use the WebView2 host's file-handle API to pass only the selected files to the t
 
 **Local data cleanup.** The root README documents how to clear the desktop profile, the .NET extraction cache, and the web editor's saved state in Chrome without deleting Markdown files. **Help > Clear App Data** shows the same guide offline and displays the profile and cache locations for the running EXE, including whether the extraction override is set. The guide performs no deletion. Verify both default and custom cache locations and confirm the guide matches the README.
 
+**External edits in View mode.** Check the visible, clean, file-backed documents while the app is visible, including both reading panes. Re-read changed files without prompting for access and preserve each pane's reading position. If the file is missing or unreadable, keep the last readable version and show a notice. Do not replace the editor text or a dirty draft, and keep the pre-write conflict check for Save and Auto Save.
+
+### S6a. Make folder access clear
+
+**Story.** As a user expanding a folder, I can tell whether its file list is loading, empty, or unavailable, without granting write access just to read it.
+
+| Folder state | Sidebar behavior |
+| --- | --- |
+| Not yet checked or loading | Expanding checks read access and tries to list files. Restore a remembered Windows folder silently if possible. Show **Loading files...** while the scan is pending. Do not prompt for write access. |
+| Read access needed | Replace the disk icon with a lock and show **Folder access required**. Offer **Restore folder access** if the browser can request read access, or **Reselect folder...** if a picker is needed. On success, expand the folder and refresh its file list. |
+| Missing or unreadable | Show **Folder not found** or **Couldn't read this folder**, as appropriate. Keep the last known list if there is one. Offer retry or reselection, and do not report the folder as empty. |
+| Readable | Show its files even if writes are blocked. Show **No .md files found** only after a successful empty scan. Keep **New file** available; request folder write access only when the user invokes it. |
+
+**Technical approach.** Track listing state and read access separately from write access in the shared sidebar. Reuse the serialized folder operation path for expansion, refresh, and recovery. Background refresh must not trigger permission dialogs. Desktop reselection goes through the Windows picker and must match the existing folder; choosing a different folder must not replace it or create a duplicate. Keep **Add directory** as the explicit way to add a different folder. Unloading a folder invalidates any in-flight result and forgets its saved access.
+
+**Acceptance.** In Chrome and the packaged EXE, verify readable read-only, writable, truly empty, denied, and moved folders. Verify silent restore, cancellation, selecting the wrong folder, successful reselection, and unload during a scan. Refresh must not bring back unloaded folders, show false empty states, or alter either document in Split View. Confirm the icon has an accessible name and the recovery action works from the keyboard.
+
+**Result.** Implemented in the shared sidebar. The packaged test used a real folder handle and verified silent restore, missing-folder feedback, retained file lists, and unload. Standalone Edge tests used controlled picker and permission responses to check a readable read-only folder, a genuinely empty folder, denial, cancellation, a different folder selection, and unload during a scan. The native Windows picker interaction still needs a manual pass.
+
+### S6b. Check save access before entering Edit
+
+**Story.** As a user clicking Edit on a disk-backed file, I know the app has write access before I start making changes.
+
+**Technical approach.** Give the toolbar button and keyboard shortcut one permission check. If the selected file already has write access, enter Edit without prompting. Otherwise request access to that file, not its whole folder, as part of the user's Edit action. If denied, canceled, or unavailable, stay in View and explain why. Capture the selected file and pane before requesting access; a late result must not open a different file or disturb either reading position. In Edit mode, apply the same gate before switching to a different disk-backed file, and preserve the existing draft and selection on cancellation. Pasted text and unlinked browser copies are separate: clearly label them as not linked to disk rather than prompting for nonexistent permissions.
+
+**Acceptance.** Verify writable files enter directly; a successful grant enters Edit on the selected file at its reading position; and denial, cancellation, a missing file, or switching the selected pane mid-request does not enter Edit or lose content. Test a later write failure and an external-save conflict with Auto Save on and off: keep the draft and the disk version intact, never show **Saved** on failure, and keep the existing save/discard/cancel close flow. Permission is not a guarantee that Windows will allow a later write. Reuse the pre-write conflict check; never automatically overwrite or merge an external change. **Save a Copy...** is a separate follow-up for review.
+
+**Result.** Implemented in the shared editor. The access check opens and aborts a writable stream without writing or committing content. A packaged EXE test verified an actual Windows read-only file, a moved file, later write failure, and conflicts under both manual Save and Auto Save. Controlled permission responses verified file-scoped grants, denial and cancellation, stale requests, preservation of the reading position, and preservation of the current draft and selection when switching files. The standalone Edge test verified that an unlinked copy remains editable and shows that edits are not saved. Split View, live View reload, and folder-access regression checks passed.
+
+**Manual follow-up.** On the standalone HTML in Chrome or Edge, open a disposable Markdown file with read access, click **Edit**, and exercise the real write-permission prompt: dismiss it and verify View stays open, then retry and allow it. In the EXE with Auto Save off, make a disposable edit and verify Cancel, Discard, and Save in the native close dialog. Processing of the native close dialog was not changed in S6b.
+
+**Write-access recovery.** If WebView2 denies editing even for a file the user selected, the desktop app asks Windows to verify write access to that exact file. The native fallback accepts a host-issued file ID or a single Markdown filename in an already selected folder, never an arbitrary path from the page. It checks the saved fingerprint before atomically replacing the file, and preserves the draft on conflict or failure. Only an entry the host cannot identify offers **Reselect file...**. Cancellation or selecting a different file leaves the document and draft unchanged. On the web, **Retry write access** still makes a file-scoped browser request.
+
+**Desktop drop access.** WebView2 passes the original Windows-backed file objects from accepted drops to the host; the host does not accept path strings from the page. The host issues the same handles used by Open and Explorer launch. The packaged test dragged in multiple files and a folder together, saved without a second picker, then restarted and edited a file from the remembered folder. Drops while a document is open still go to the sidebar only and do not replace the active draft. Reselection remains a fallback for older entries or imports without a Windows-backed file object.
+
+**Sequencing.** Review the live View reload change on its own. Then implement and verify S6a before S6b so folder-reading problems can be distinguished from file-write permission failures. Browser and desktop fixtures can be prepared in parallel; land shared HTML changes one at a time. Pause for review after each change and before S7.
+
 ## Step 7. Migrate the editor to CodeMirror 6
 
 **Story S7.** As a user, I can keep the same editing, preview, and file workflows while the app moves to a more actively maintained editor.
@@ -121,6 +158,142 @@ Use the WebView2 host's file-handle API to pass only the selected files to the t
 **Licensing and security gate.** Pin the editor modules and build tools in the lockfile. Inventory the modules and transitive dependencies actually shipped, check provenance and advisories, and carry the required notices in both deliverables. Review the bundle and regression results before replacing CodeMirror 5 in the release candidate.
 
 **Depends on S6.** Implement after the file-workflow fixes pass review. The CodeMirror 5 GitHub repository was archived after [the project moved to Forgejo](https://discuss.codemirror.net/t/codemirrors-migration-to-forgejo/9706); the reason for migrating is that version 6 is the [more actively maintained editor](https://github.com/codemirror/codemirror5#readme).
+
+### CodeMirror 6 evaluation — December 7, 2026
+
+**Recommendation.** Proceed with a staged migration after S6 passes review. CodeMirror 6 is well suited to the app's plain-text editor, browser/Windows delivery model, and local asset policy. It provides supported APIs for scrolling and geometry, scheduled layout measurements, scoped keyboard handling, and bundling. No capability or build-model blocker was identified. The migration work is adapting MDFileEditor's existing behavior to those APIs, updating the asset generator and styles, and collecting the additional notices. The evaluation below establishes package and state-level feasibility; integrated UI verification remains part of S7.
+
+| Requirement | CodeMirror 6 support | MDFileEditor integration work |
+| --- | --- | --- |
+| Editor/preview scroll synchronization | Scroll events, `scrollDOM`, and document/line geometry APIs | Connect these APIs to our existing heading-based mapping between source text and rendered Markdown. |
+| Layout timing | Automatic view measurement and `requestMeasure()` for custom reads/writes | Schedule our heading-anchor measurements after visibility and geometry changes. |
+| App shortcuts | Scoped keymaps, binding precedence, and `stopPropagation` on handled bindings | Assign Save and other app commands consistently between the editor and document listeners. |
+| Single-HTML and offline-EXE builds | Standard module bundling into a browser script | Inline the generated script for the web deliverable and embed it as a local asset for desktop; update the current generator. |
+
+These are supported integration paths described in the [view/keymap reference](https://codemirror.net/docs/ref/) and [official Rollup example](https://codemirror.net/examples/bundle/). The isolated IIFE build already confirms that the evaluated packages can be bundled for our delivery model. Remaining checks verify our implementation of these paths.
+
+#### Source, maintenance, and trust
+
+The canonical source is the maintainer's [CodeMirror organization on Forgejo](https://code.haverbeke.berlin/codemirror), with [development scripts and issue tracking in `dev`](https://code.haverbeke.berlin/codemirror/dev/). Implementation lives in separate package repositories such as `state`, `view`, and `commands`; applications consume their published npm releases. The [official website](https://codemirror.net/) and npm repository metadata identify this location. Marijn Haverbeke [announced the completed move on April 15, 2026](https://discuss.codemirror.net/t/codemirrors-migration-to-forgejo/9706). Archived GitHub repositories reflect that move.
+
+The project is established and still publishing releases, but maintenance and source hosting depend heavily on one maintainer. Keep lockfiles and local package/source records; normal builds should use npm releases rather than execute scripts from a moving Git checkout. This is a reasonable dependency to adopt with the checks below, not a claim that its code has received an independent security audit.
+
+#### Package selection, security, and licensing
+
+The isolated proof used these exact direct pins, read from the official npm registry on the evaluation date:
+
+| Role | Package | Evaluated version |
+| --- | --- | --- |
+| Runtime: document state, selection, transactions | `@codemirror/state` | `6.7.6` |
+| Runtime: editor DOM, wrapping, gutters, styles | `@codemirror/view` | `6.44.2` |
+| Runtime: undo/redo and editing key bindings | `@codemirror/commands` | `6.11.2` |
+| Build only: single-script bundle | `rollup` | `4.70.0` |
+| Build only: npm module resolution | `@rollup/plugin-node-resolve` | `16.0.3` |
+
+Start with explicit extensions for history, selection drawing, line numbers, wrapping, and chosen key bindings. Keep the current custom list-continuation behavior. Do not add `basicSetup`, search, completion, Markdown language support, or a theme package merely to reproduce today's editor. The current Edit pane uses `text/plain`; `@codemirror/lang-markdown` and syntax coloring remain outside S7. The commands package still brings in general language infrastructure transitively. Package modularity does not imply that all parser-related dependencies disappear. See the [system guide](https://codemirror.net/docs/guide/) and [bundling example](https://codemirror.net/examples/bundle/).
+
+The lockfile resolved 12 runtime packages. Rollup retained code from the three direct runtime packages above and these six additional packages in the proof:
+
+| Bundled transitive package | Version | Reviewed terms |
+| --- | --- | --- |
+| `@codemirror/language` | `6.13.1` | MIT |
+| `@lezer/common` | `1.5.7` | MIT |
+| `@lezer/highlight` | `1.2.5` | MIT |
+| `@marijn/find-cluster-break` | `1.0.4` | MIT |
+| `style-mod` | `4.1.5` | MIT |
+| `w3c-keyname` | `2.2.8` | MIT |
+
+`@codemirror/streamparser@6.0.0`, `@lezer/lr@1.4.13`, and `crelt@1.0.7` were resolved runtime dependencies but contributed no modules to this bundle. Recompute the shipped inventory from the final bundle because different imports can change it. All nine contributing packages have a full MIT `LICENSE` file, which was inspected locally. Preserve each package's copyright and complete license text in both distributed editions. Replace the single CodeMirror 5 license resource in `desktop/MDFileEditor.csproj` with the collected CodeMirror 6 and transitive notices, and update `desktop/LicensesWindow.xaml.cs`. Build tools and their native optional packages are build dependencies, not assets to embed in the EXE.
+
+**Checks performed.** Installed the proof with `npm install --ignore-scripts --no-audit --no-fund`, using Node `24.13.0` and npm `11.3.0`. The generated lockfile records exact transitive versions and integrity hashes. `npm audit --json` reported zero known vulnerabilities across the proof's resolved graph of 55 packages, including build dependencies. `npm audit signatures` verified registry signatures for all 55 packages and available attestations for 28. The three direct CodeMirror packages did not advertise provenance attestations in their registry metadata. Registry signatures and available attestations improve publication verification; they do not establish that the implementation is free of defects or malicious behavior. This audit covers the isolated candidate graph, not every dependency in MDFileEditor. Repeat it for the integrated lockfile and before release.
+
+**Application security boundary.** Keep Marked, DOMPurify, the trusted local origin, host message validation, and scoped file access as they are. Editor migration does not establish preview sanitization or grant file permissions. The current desktop policy is `script-src 'self'` and `style-src 'self' 'unsafe-inline'`. CodeMirror's generated styles appear compatible with the existing style policy; no additional script or style allowance is proposed. A static scan of the proof bundle found no calls matching network APIs, `eval`, or `new Function`, and Rollup emitted no external or dynamic imports. This is a limited inspection, not a complete security audit. Actual style injection, CSP behavior, and absence of external requests still require a packaged WebView2 test. `EditorView.cspNonce` is available if style policy is tightened in a later change; it is not required by the present policy.
+
+#### Changes required in the shared editor
+
+The reviewed integration is in `markdown-renderer.html`, principally `setEditorValue`, `showDocument`, `initCodeMirror`, `continueMarkdownList`, the scroll-link helpers, and the Edit/View transitions. The [migration guide](https://codemirror.net/docs/migration/) explains the API change; the evaluated npm packages' declarations and implementation were also inspected.
+
+| Current integration | Proposed CodeMirror 6 adaptation and constraint |
+| --- | --- |
+| `CodeMirror(...)`, options, and `.CodeMirror-*` CSS | Create an `EditorState`/`EditorView` with explicit extensions. Replace editor selectors and provide bounded height, scroll overflow, fonts, gutters, selection, and cursor styles using the existing theme variables. Check both app themes and selection when unfocused. |
+| `getValue()` and `change` handler | Read `view.state.doc.toString()` and act on `update.docChanged`. Keep programmatic loads from marking the draft dirty or scheduling saves. Preserve document identity checks and the existing preview/save timers. |
+| `setValue()` plus `clearHistory()` | At the existing document replacement/reset points, create a fresh state and use `view.setState(...)`. Reset by document identity even when two files contain identical text. Keep history on ordinary Edit/View toggles and theme/layout changes. Avoid introducing per-file persisted history in this migration. |
+| `{line, ch}`, `getCursor()`, `setCursor()`, and text replacements | Convert to UTF-16 offsets and selection transactions. CM6 logical line numbers start at 1; the current source-heading arrays start at 0. Test emoji, CRLF input, empty files, end-of-document positions, and selections spanning lines. |
+| Toolbar undo/redo and `extraKeys` | Call the `undo(view)`/`redo(view)` commands and supply history bindings. Put app-specific Enter/Save bindings before general editing bindings. A handled key command must return `true`. |
+| Custom Enter/list continuation | Port the existing regular expression and marker rules as a transaction command. Return `false` when ordinary Enter should handle the input; retain ordered markers, tasks, quotes, empty-marker removal, and selection behavior. Do not replace this with parser-based Markdown editing. |
+| Two-space tabs and indentation | Set the tab-width facet explicitly and preserve the current soft-tab/selection indentation behavior with deliberate bindings. Tab width alone does not specify inserted indentation. The proof does not implement Tab parity. Document and test the Escape-then-Tab focus escape described in the [Tab handling example](https://codemirror.net/examples/tab/). |
+| `refresh()`, theme changes, pane resize, and hidden editor activation | Use CM6's normal layout handling and `requestMeasure()` for our custom heading-anchor measurements after the editor is visible. Adapt synchronous CM5 measurement assumptions to that lifecycle. Keep configuration changes separate from document replacement so they cannot reset history. |
+| `getScrollInfo()`, `heightAtLine()`, and `lineAtHeight()` | Use `scrollDOM`, logical document lines, `lineBlockAt(...)`, and `lineBlockAtHeight(...)`. Translate between document and scroller coordinates, including padding. Preserve the existing heading anchors, proportional fallback, and loop suppression. |
+
+**Scroll linking is supported; the heading mapping remains app code.** CM6 supplies scroll events, logical-line geometry, viewport/geometry updates, and measurement scheduling. Use those facilities to connect our source-heading and rendered-heading anchors. Since both versions virtualize long documents, retain coverage for changing offscreen height estimates: rebuild anchors after relevant document, viewport, geometry, font, and pane-size changes. Check long wrapped paragraphs, headings below the viewport, heading-count mismatches, top/bottom limits, pane dragging, and repeated entry to and exit from Edit in both ordinary and Split View. This is the most involved part of porting our existing adapter. Measure the integrated application before making performance claims.
+
+**Shortcut integration uses standard keymap controls.** The existing document-level key listener handles Ctrl/Cmd-S without checking `defaultPrevented`. For an editor-owned Save binding, CM6 supports `stopPropagation: true` to prevent a handled shortcut from also reaching that listener. Alternatively, assign Save to the global listener or have it respect handled events. Choose one consistent ownership rule and verify one save request per shortcut. Preserve Ctrl/Cmd-E and the current Open behavior while the editor has focus. Select general editing bindings deliberately to preserve app shortcuts.
+
+#### Packaging and measured feasibility
+
+Build one IIFE bundle from local, pinned npm packages. Inline that generated bundle into the standalone HTML; serve the same bundle as an embedded local `.js` resource in the EXE. No separate web-side JS download or editor CDN is needed. Keep the HTML/JavaScript UI shared and make generation deterministic, with an explicit command and stale-output check. Review whether to use a template or a clearly marked generated region so vendored output is never edited by hand.
+
+`desktop/build-editor.mjs` currently replaces two CodeMirror 5 CDN assets and expects exactly one inline app script. Update that generator to recognize the new generated bundle, inline it in the web deliverable, and emit it as a local script for desktop. Load the editor bundle before the app script and retain desktop's external-script loading policy. Remove the old CodeMirror 5 JS/CSS replacements and update dependencies, notices, and build instructions together. This is a routine asset-pipeline change: the existing EXE host already serves embedded JS assets, and its origin and file-permission contracts fit this approach.
+
+The local proof produced one IIFE with zero Rollup warnings, external imports, or dynamic imports. It includes editor state/view, history, line numbers, wrapping, selection drawing, a small theme, selected keymaps, and the ported list command. It is a feasibility probe, not a behavior-complete migration adapter.
+
+| Editor assets measured | Unminified bytes | Gzip bytes |
+| --- | ---: | ---: |
+| Current CM5 `5.65.21` core JS plus CSS | 410,775 | 109,166 |
+| CM6 proof bundle, including generated-style definitions | 799,688 | 187,508 |
+
+Gzip was applied locally for a consistent transfer comparison; the CM5 gzip input joins JS and CSS with a newline. These figures exclude the app, preview libraries, and license texts. The proof is about 389 KB larger uncompressed. No production minifier was evaluated, and this is not a prediction of the final HTML or compressed EXE size. Record final minified/unminified asset sizes, notice overhead, executable size, startup time, and long-file responsiveness against the reviewed S6 baseline before accepting a regression.
+
+**State-level proof results.** Nine checks passed: UTF-16/line conversion; typing undo/redo; history reset for identical text on a new state; ordered-list, task-list, quote, and empty-marker behavior with undo; delegation for non-list input/selected text; and delegation for multiple selections. These checks did not instantiate a browser editor, exercise the live update listener, or verify rendering, clipboard/IME input, keyboard event propagation, scrolling, or actual file operations.
+
+The disposable proof, lockfile, bundle, and `report.json` are retained locally under the ignored `desktop/artifacts/cm6-evaluation-2026-12-07/` directory. Its `node evaluate.mjs` command performs the state checks and bundle inspection; `npm audit --json` and `npm audit signatures` perform the recorded dependency checks. These files are evaluation evidence, not tracked release inputs. The versions, results, limits, and required migration work are recorded here so the outline does not depend on retaining that directory.
+
+#### Sequenced migration plan and subagent assignments
+
+**Entry condition.** Use the reviewed S6 result as the baseline. S7a–S7h below are work units within the CodeMirror migration; the existing S6-to-S7 review boundary still applies. This plan does not start implementation. Keep S7 focused on preserving the current editing and file workflows, with the same preview renderer, sanitizer, local origin, and host permission contracts.
+
+**Dependency graph.** After S7a, S7b, S7c, and S7f can execute in parallel. S7d and S7e can execute in parallel once both S7b's bundle/fixture path and S7c's core adapter are ready. S7g joins their completed work; S7h verifies the resulting candidate.
+
+```mermaid
+flowchart TD
+    S6[Reviewed S6 baseline] --> A[S7a: Baseline and contracts]
+    A --> B[S7b: Build and notices]
+    A --> C[S7c: Core editor adapter]
+    A --> F[S7f: Regression fixtures]
+    B --> D[S7d: Commands and themes]
+    B --> E[S7e: Scroll and layout integration]
+    C --> D[S7d: Commands and themes]
+    C --> E[S7e: Scroll and layout integration]
+    B --> G[S7g: Assemble both deliverables]
+    D --> G
+    E --> G
+    F --> G
+    G --> H[S7h: Verification and handoff]
+```
+
+| Work unit | Depends on | Owner and work | Work allowed in parallel | Completion evidence |
+| --- | --- | --- | --- | --- |
+| **S7a. Record the baseline and agree on interfaces** | Reviewed S6 | Integrator records the source revision/working diff, current HTML and EXE hashes, build commands, editor behavior, and asset/performance measurements. Agree on the editor module interface, document identity/reset rules, shortcut ownership, source-versus-generated HTML arrangement, bundle name/load order, and file ownership. | Verification subagent captures S6 behavior and prepares representative documents while the integrator defines interfaces. | Baseline records and a written interface/file-ownership agreement sufficient for the other agents to work independently. |
+| **S7b. Build the bundle and collect notices** | S7a | Build/licensing subagent pins the selected packages and build tools, implements the shared bundle and web/desktop generation paths, updates embedded resources and notice collection, and documents the build command. Use a minimal editor fixture to verify script loading and generated styles under the existing desktop CSP. | S7c and S7f. After S7b completes, its owner can review downstream bundle output and prepare S7g's final inventory reconciliation while S7d/S7e proceed. | Clean locked install/build, a locally loaded editor in standalone HTML and the packaged fixture, no new external requests, exact dependency/integrity inventory, and complete collected license texts. Record sizes and evaluate minification with any added tool included in the audit. |
+| **S7c. Implement the core editor adapter** | S7a | Editor subagent implements creation, text reads/updates, selections, focus, undo/redo, document identity, and fresh-state resets in separate editor source modules. Keep the existing draft/clean-baseline and save scheduling contracts. Expose the agreed change and geometry hooks for integration. | S7b and S7f. The integrator can prepare scroll-mapping fixtures and review the adapter interface. | State-level checks establish document load/reset rules, text/selection updates, UTF-16/line conversions, and history isolation even for identical-content files. Exercise live input/change hooks and mode/layout history preservation in S7d/S7e using S7b's browser fixture. |
+| **S7d. Port commands, shortcuts, and appearance** | S7b, S7c | Editor subagent adds the current list continuation, ordinary Enter behavior, two-space indentation, toolbar command bindings, chosen keymaps, and light/dark styling in its owned modules. Apply the shortcut ownership rule agreed in S7a. | S7e and S7f. Command/theme preparation may start earlier against the S7a contract; browser verification requires the bundle/fixture and core adapter. | Browser fixture verifies live user-edit notifications, clean programmatic loads, list/task/quote behavior, Tab/Shift-Tab and focus escape, undo/redo, one Save action per shortcut, theme/selection/cursor styling, wrapping, and gutters. No new syntax coloring or unrelated editor features. |
+| **S7e. Integrate scroll linking and layout** | S7b, S7c | Integrator adapts the shared HTML's editor calls and source-heading/preview-heading mapping to the new module, scroll/geometry hooks, and scheduled measurements. Preserve Edit/View reading position, ordinary and Split View behavior, proportional fallback, and scroll-loop suppression. | S7d and S7f. Use the default/minimal editor style while S7d is in progress, then recheck with the completed themes in S7g. | Browser integration verifies both scroll directions, long wrapped text, offscreen headings, top/bottom boundaries, heading mismatches, resizing, repeated Edit/View transitions, and history preservation across layout/mode changes. Required app controls remain connected to the adapter. |
+| **S7f. Prepare regression fixtures and checks** | S7a | Verification subagent records expected outcomes on S6, prepares disposable file/profile fixtures, and adds focused checks for document history, Save/Auto Save identity and conflicts, keyboard behavior, scroll anchors, and generated output. Reuse existing checks where available. | S7b–S7e. Run component checks as each interface becomes available; final candidate verification waits for S7g. | A repeatable regression checklist/fixture set with S6 expected results, separate browser/desktop instructions, and explicit manual-only cases. Performance inputs and measurement conditions are fixed for comparison. |
+| **S7g. Assemble the migration candidate** | S7b, S7d, S7e, S7f | Integrator merges the owned changes, connects final modules/styles, removes CM5 assets and API use, and generates the standalone HTML and copied-EXE candidate. Build/licensing subagent reconciles the final bundle inventory/notices; verification subagent runs a smoke check. | Final inventory review and smoke checks can run together once candidate outputs are frozen. Build browser and desktop outputs in separate staging locations. | Both deliverables originate from the same editor source and pins; the web HTML needs no adjacent editor script; the EXE needs no adjacent assets. Record hashes and size totals. Smoke checks cover typing, one Save, a document switch, isolated history, and linked scrolling. |
+| **S7h. Verify and hand off the candidate** | S7g | Integrator coordinates full acceptance, resolves regressions through each file owner, records results and remaining manual checks, and updates the handoff documentation. | Verification subagent runs browser cases; integrator runs packaged Windows cases; build/licensing subagent checks final resources, signatures/advisories, and offline notices. Use independent profiles and disposable files. | Pass the existing S6 cases plus S7 editing, IME/paste/Unicode, keyboard, layout/scroll, clipboard/export/print, offline startup, and notices checks in both editions. Compare final size, startup, and long-file responsiveness with S6. Present the hashed candidate and evidence for the existing release review. |
+
+**Ownership for parallel work.** Use the integrator plus at most three concurrent subagents:
+
+- **Integrator:** sole writer of `markdown-renderer.html`, its app integration and scroll helpers, and this plan. Applies the source/template or generated-region decision from S7a and merges the final outputs. Generated writes to the shared HTML occur only at an agreed integration point while other edits to that file are stopped.
+- **Build/licensing subagent:** owns `desktop/package.json`, `desktop/package-lock.json`, `desktop/build-editor.mjs`, build configuration, `desktop/MDFileEditor.csproj`, `desktop/LicensesWindow.xaml.cs`, and notice-generation inputs. Generates provisional outputs in its own staging directory. It supplies shared-HTML changes to the integrator instead of editing that file concurrently.
+- **Editor subagent:** owns the new editor adapter, command, and theme source modules. Module filenames and exports are settled in S7a. It supplies app call-site changes to the integrator and does not modify file-access/host contracts.
+- **Verification subagent:** owns fixtures, focused regression checks, and test-result records. It can review other files read-only and reports implementation fixes to their owners. Assign `desktop/README.md` and other handoff edits to one owner at a time during S7h.
+
+**Execution waves and merge points.** First complete S7a. Then run build/licensing on S7b, editor on S7c, and verification on S7f concurrently. Once S7b and S7c are complete, the editor continues with S7d while the integrator takes S7e; verification continues independently and build/licensing reviews generated outputs and notices. Join all four outputs in S7g. Freeze that candidate for the parallel S7h checks. If a fix changes a tested output, rebuild it, record its new hash, and rerun the affected checks before handoff.
+
+Keep the reviewed S6 artifacts and test profile available for comparison. Use separate staging outputs and disposable profiles so verification preserves the user's files and session. A failing check goes back to its owning workstream and its dependent integration point; do not bypass it by changing the existing permission, sanitization, or file-save design within S7.
+
+**Remaining implementation acceptance checks.** Verify generated styles under the packaged CSP, browser event behavior, keyboard parity, heading-based scroll accuracy, final bundle size/minification, startup and large-file performance, and end-to-end file regressions. These checks establish that our adapter and generated deliverables preserve the app's behavior; the evaluation identified supported CM6 facilities for the required integrations. No application editor, dependency lockfile, or release artifact was migrated as part of this research.
 
 ## Dependency security and redistribution
 
@@ -162,6 +335,6 @@ Planned review order is **S1 > S2 > S3 > S4 > S5 > S6 > S7**. Stop after each st
 | S4 | Host agent owns argument parsing, instance forwarding, and WebView2 handle delivery. Editor agent owns receiving the batch and passing it to the shared importer. | Agree on the message shape, readiness signal, and error handling before implementation. Integrate and exercise both sides together after the host and editor changes land. |
 | S5 | Verification agent checks the release build on Windows. Documentation agent writes the build and shortcut instructions. Licensing reviewer checks the shipped inventory and notices. | Review the same release artifact and reconcile findings before handoff. |
 | S6 | Verification can reproduce issues in the browser and desktop independently. One implementation owner handles shared file lifecycle changes. | Agree on reproductions and expected outcomes before editing. Review the regression results as the baseline for S7. |
-| S7 | A build and licensing reviewer can prepare the minimal bundle and dependency inventory while the editor owner adapts the UI. Verification can prepare tests against the S6 baseline. | Agree on the bundle interface before integration. Review both single-file outputs, offline behavior, notices, and regression results together. |
+| S7 | After S7a agrees on the baseline, interfaces, and file owners, build/licensing (S7b), core editor work (S7c), and regression fixtures (S7f) run in parallel. Commands/themes (S7d) and scroll/layout integration (S7e) run in parallel after S7b and S7c. | S7g joins S7b, S7d, S7e, and S7f into one candidate; S7h verifies both editions and final notices. Follow the [detailed S7 dependency and ownership plan](#sequenced-migration-plan-and-subagent-assignments). |
 
 Assign each changed file to one workstream at a time. Subagents can prepare tests or review contracts independently. The integrating agent owns cross-component changes, final verification, and reporting at each review gate.

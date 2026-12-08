@@ -74,12 +74,11 @@
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 body{font-family:'Outfit',-apple-system,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden}
 
-/* ── PROGRESS BAR ── */
-#progress-bar{position:fixed;top:var(--tbh);left:0;height:2px;width:0%;background:linear-gradient(90deg,var(--blue),var(--teal));z-index:400;transition:width .06s linear;pointer-events:none}
-
 /* ── TOOLBAR ── */
 #toolbar{position:fixed;top:0;left:0;right:0;height:var(--tbh);z-index:300;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 10px;gap:4px;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
-#tb-sidebar-toggle{width:32px;height:32px;border-radius:6px;border:1px solid var(--border2);background:transparent;color:var(--text2);cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:background .15s,color .15s,border-color .15s}
+#toolbar,#editor-header{--tool-size:30px}
+#toolbar .tb-btn,#editor-tools .tb-btn{height:var(--tool-size);padding-block:0;justify-content:center}
+#toolbar .tool-icon,#editor-tools .tool-icon{width:var(--tool-size);padding-inline:0}
 #tb-sidebar-toggle:hover{background:var(--hover);color:var(--text)}
 #tb-sidebar-toggle.active{background:var(--blue-glow);color:var(--blue);border-color:var(--blue-dim)}
 #tb-sidebar-toggle svg{width:15px;height:15px}
@@ -92,9 +91,24 @@ body{font-family:'Outfit',-apple-system,sans-serif;background:var(--bg);color:va
 .tb-btn.on{background:var(--blue-glow);color:var(--blue);border-color:var(--blue-dim)}
 .tb-btn.on:hover{background:var(--blue);color:#fff;border-color:var(--blue)}
 .tb-btn svg{width:13px;height:13px;flex-shrink:0}
-#tb-theme{width:32px;height:32px;padding:0;justify-content:center}
-#tb-scroll-link{width:32px;height:32px;padding:0;justify-content:center}
-#tb-split-view{width:32px;height:32px;padding:0;justify-content:center}
+.tb-btn svg[hidden]{display:none}
+#tb-document-tools{display:flex;align-items:center;gap:4px;flex:none;margin-inline:4px;padding-inline:8px;border-inline:1px solid var(--border)}
+@media(max-width:780px){
+  #tb-document-tools .tool-label{display:none}
+  #tb-document-tools .tb-btn{width:var(--tool-size);padding-inline:0}
+}
+@media(max-width:460px){
+  #toolbar{padding-inline:6px;gap:3px}
+  #tb-brand{display:none}
+  #tb-document-tools{margin-inline:0;padding-inline:4px;gap:3px}
+}
+@media(max-width:350px){
+  #tb-edit .tool-label{display:none}
+  #tb-edit{width:var(--tool-size);padding-inline:0}
+}
+#edit-access-notice{position:fixed;z-index:390;top:calc(var(--tbh) + 6px);right:10px;width:max-content;max-width:min(460px,calc(100% - 20px));padding:8px 10px;border:1px solid var(--border2);border-radius:5px;color:var(--amber);background:var(--surface);font-size:13px;overflow-wrap:anywhere}
+#edit-access-retry{margin-top:8px;white-space:normal}
+#edit-access-retry[hidden]{display:none}
 
 /* ── SIDEBAR ── */
 #sidebar{position:fixed;top:var(--tbh);left:0;bottom:0;width:var(--sbw);padding-right:7px;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;z-index:200;transform:translateX(-100%);transition:transform .2s cubic-bezier(.4,0,.2,1),visibility .2s;overflow:hidden;visibility:hidden}
@@ -138,7 +152,7 @@ body.sb-resizing{cursor:col-resize;user-select:none}
 .dir-name{font-size:12px;font-weight:600;color:var(--text2);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dir-header:hover .dir-name{color:var(--text)}
 .dir-action{opacity:0;transition:opacity .1s}
-.dir-header:hover .dir-action{opacity:1}
+.dir-header:hover .dir-action,.dir-header:focus-within .dir-action,.dir-recover-btn{opacity:1}
 .lock-btn{color:var(--amber) !important}
 .lock-btn:hover{background:rgba(245,192,99,.1) !important;color:var(--amber) !important}
 .add-file-btn{color:var(--teal) !important}
@@ -175,6 +189,7 @@ body.sb-resizing{cursor:col-resize;user-select:none}
 .ctx-menu button:hover{background:var(--hover);color:var(--text)}
 .ctx-menu button svg{width:13px;height:13px;flex-shrink:0}
 .no-md{padding:3px 8px 5px 28px;font-size:11px;color:var(--text3);font-style:italic}
+.dir-status-error{color:var(--amber)}
 
 /* TOC */
 #sb-toc{padding:3px 0}
@@ -187,7 +202,7 @@ body.sb-resizing{cursor:col-resize;user-select:none}
 #sb-toc-empty{padding:28px 14px;font-size:12px;color:var(--text3);text-align:center;line-height:1.6}
 
 /* ── MAIN LAYOUT ── */
-#main{padding-top:var(--tbh);transition:margin-left .2s cubic-bezier(.4,0,.2,1)}
+#main{position:fixed;inset:var(--tbh) 0 0;overflow:auto;transition:margin-left .2s cubic-bezier(.4,0,.2,1)}
 body.sb-open #main{margin-left:var(--sbw)}
 body.sb-resizing #main{transition:none}
 
@@ -214,7 +229,7 @@ body.drag-active #drop-overlay{display:flex}
 #paste-input:focus{outline:none;border-color:var(--blue)}
 #paste-input::placeholder{color:var(--text3)}
 
-/* ── VIEW CONTAINER (normal flow, body scrolls) ── */
+/* ── VIEW CONTAINER (single view scrolls within #main) ── */
 #view-container{display:none}
 #view-container .doc-wrap{margin:0 auto;padding:32px clamp(12px,5%,32px) 80px}
 #view-container:not(.split-view) #view-primary{position:relative;width:min(100%,var(--reading-width,860px));margin:0 auto}
@@ -235,10 +250,28 @@ body.sb-open #view-container.split-view{left:var(--sbw)}
 #edit-container{--split-divider-width:5px;--split-pane-min:min(200px,calc((100% - var(--split-divider-width)) / 2));position:fixed;top:var(--tbh);left:0;right:0;bottom:0;display:none;flex-direction:row;background:var(--bg)}
 body.sb-open #edit-container{left:var(--sbw)}
 #edit-container.active{display:flex !important}
-#editor-pane{display:flex;flex-direction:column;width:50%;min-width:var(--split-pane-min);max-width:calc(100% - var(--split-pane-min) - var(--split-divider-width));border-right:1px solid var(--border);overflow:hidden;background:var(--bg);flex-shrink:0}
-#editor-header{height:32px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;background:var(--surface);border-bottom:1px solid var(--border);flex-shrink:0;gap:10px}
+#editor-pane{container-type:inline-size;display:flex;flex-direction:column;width:50%;min-width:var(--split-pane-min);max-width:calc(100% - var(--split-pane-min) - var(--split-divider-width));border-right:1px solid var(--border);overflow:hidden;background:var(--bg);flex-shrink:0}
+#editor-header{display:flex;align-items:center;padding:4px 8px;background:var(--surface);border-bottom:1px solid var(--border);flex-shrink:0;gap:8px}
 #editor-fname{font-size:12px;font-weight:500;color:var(--text2);font-family:'JetBrains Mono',monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
-#save-status{font-size:11px;font-weight:500;white-space:nowrap;flex-shrink:0}
+#editor-tools{display:flex;align-items:center;gap:4px;flex:none}
+#editor-history{display:flex;align-items:center;gap:4px;padding-right:6px;margin-right:2px;border-right:1px solid var(--border)}
+#save-status{font-size:11px;font-weight:500;white-space:nowrap;flex:0 0 64px;text-align:right}
+@container(max-width:410px){
+  #editor-tools .tool-label{display:none}
+  #editor-tools .tb-btn{width:var(--tool-size);padding-inline:0}
+}
+@container(max-width:275px){
+  #editor-fname{display:none}
+  #editor-header{justify-content:space-between}
+}
+@container(max-width:254px){
+  #editor-header{flex-wrap:wrap;row-gap:4px}
+  #editor-tools{flex:1 1 100%;min-width:0;flex-wrap:wrap}
+  #save-status{flex-basis:auto;text-align:left}
+}
+@container(max-width:188px){
+  #editor-history{padding-right:0;margin-right:0;border:0}
+}
 #save-status.dirty{color:var(--amber)}
 #save-status.saving{color:var(--blue)}
 #save-status.saved{color:var(--green)}
@@ -250,6 +283,13 @@ body.sb-open #edit-container{left:var(--sbw)}
 #preview-pane::-webkit-scrollbar{width:12px}
 #preview-pane::-webkit-scrollbar-thumb{background:var(--border2);border-radius:6px;border:3px solid transparent;background-clip:content-box}
 #preview-pane .doc-wrap{max-width:none;padding:20px 28px 60px;margin:0}
+@media screen and (max-width:520px){
+  #edit-container{flex-direction:column}
+  #editor-pane{width:100%!important;min-width:0;max-width:none;flex:1 1 50%;min-height:0;border-right:0;border-bottom:1px solid var(--border2)}
+  #resize-handle{display:none}
+  #preview-pane{flex:1 1 50%;min-width:0;min-height:0}
+  #preview-pane .doc-wrap{padding-inline:12px}
+}
 
 /* shared doc-meta */
 .doc-meta{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:11.5px;color:var(--text3);margin-bottom:20px;padding-bottom:12px;border-bottom:1px solid var(--border)}
@@ -300,8 +340,9 @@ body.sb-open #edit-container{left:var(--sbw)}
 .cm-s-md-dark .CodeMirror-scroll::-webkit-scrollbar-thumb{background:var(--border2);border-radius:6px;border:3px solid transparent;background-clip:content-box}
 
 /* ── PRINT ── */
-@media print{#toolbar,#sidebar,#progress-bar,#editor-pane,#resize-handle{display:none!important}body.sb-open #main{margin-left:0}#doc-wrap{max-width:100%;padding:0}.cb-bar{display:none}}
+@media print{#toolbar,#sidebar,#editor-pane,#resize-handle{display:none!important}body.sb-open #main{margin-left:0}#doc-wrap{max-width:100%;padding:0}.cb-bar{display:none}}
 @media print{
+  #main{position:static;overflow:visible}
   #view-container:not(.split-view) #view-primary{width:100%}
   #view-container .doc-wrap{padding:0}
   #view-container.split-view{position:static;display:block!important}
@@ -319,7 +360,6 @@ body.sb-open #edit-container{left:var(--sbw)}
 </head>
 <body>
 
-<div id="progress-bar"></div>
 <div id="drop-overlay">
   <div id="drop-overlay-inner">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
@@ -337,7 +377,7 @@ body.sb-open #edit-container{left:var(--sbw)}
 </div>
 
 <div id="toolbar">
-  <button id="tb-sidebar-toggle" title="Toggle explorer (E)">
+  <button class="tb-btn tool-icon" id="tb-sidebar-toggle" title="Toggle explorer (E)" aria-label="Explorer" aria-controls="sidebar" aria-pressed="false">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg>
   </button>
   <span id="tb-brand">MD</span>
@@ -346,56 +386,45 @@ body.sb-open #edit-container{left:var(--sbw)}
     <span id="tb-dirty" title="Unsaved changes"></span>
   </div>
 
-  <button class="tb-btn" id="tb-edit" style="display:none" title="Toggle split editor (Ctrl+E)">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-    Edit
-  </button>
-
-  <button class="tb-btn" id="tb-split-view" style="display:none" title="Split View" aria-label="Split View" aria-pressed="false" aria-controls="view-container">
+  <button class="tb-btn tool-icon" id="tb-split-view" style="display:none" title="Split View" aria-label="Split View" aria-pressed="false" aria-controls="view-container">
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16M6 9h3m6 0h3M6 13h3m6 0h3"/></svg>
   </button>
-
-  <button class="tb-btn" id="tb-scroll-link" style="display:none" title="Link editor and preview scrolling">
-    <svg id="i-link-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
-    <svg id="i-link-locked" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/><rect x="8" y="11" width="8" height="7" rx="1.5"/><path d="M10 11V9a2 2 0 0 1 4 0v2"/></svg>
+  <button class="tb-btn" id="tb-edit" style="display:none" title="Toggle Edit (Ctrl+E)" aria-label="Edit" aria-pressed="false" aria-controls="edit-container">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+    <span class="tool-label">Edit</span>
   </button>
 
-  <button class="tb-btn" id="tb-save" style="display:none" title="Save (Ctrl+S)">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
-    Save
-  </button>
-
-  <button class="tb-btn on" id="tb-autosave" style="display:none" title="Toggle auto-save">
-    <svg id="i-autosave-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/><path d="m9 14 2 2 4-4"/></svg>
-    <svg id="i-autosave-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/><path d="m3 3 18 18"/></svg>
-    Auto
-  </button>
-
-  <button class="tb-btn" id="tb-refresh" style="display:none" title="Re-read from disk (R)">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-    Refresh
-  </button>
-
-  <button class="tb-btn" id="tb-open">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-    Open
-  </button>
-  <button class="tb-btn" id="tb-copy-html" style="display:none">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-    Copy HTML
-  </button>
-  <button class="tb-btn" id="tb-export" style="display:none">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-    Export
-  </button>
-  <button class="tb-btn" id="tb-print" style="display:none">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-    Print
-  </button>
-  <button class="tb-btn" id="tb-theme" title="Toggle light/dark">
+  <div id="tb-document-tools" role="group" aria-label="Document actions">
+    <button class="tb-btn" id="tb-open" title="Open (Ctrl+O)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+      <span class="tool-label">Open</span>
+    </button>
+    <button class="tb-btn" id="tb-refresh" style="display:none" title="Refresh from disk (R)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+      <span class="tool-label">Refresh</span>
+    </button>
+    <button class="tb-btn" id="tb-copy-html" style="display:none" title="Copy HTML">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" hidden><path d="m5 12 4 4L19 6"/></svg>
+      <span class="tool-label">Copy HTML</span>
+    </button>
+    <button class="tb-btn" id="tb-export" style="display:none" title="Export HTML">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      <span class="tool-label">Export</span>
+    </button>
+    <button class="tb-btn" id="tb-print" style="display:none" title="Print">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+      <span class="tool-label">Print</span>
+    </button>
+  </div>
+  <button class="tb-btn tool-icon" id="tb-theme" title="Toggle light/dark">
     <svg id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
     <svg id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
   </button>
+</div>
+<div id="edit-access-notice" hidden>
+  <p id="edit-access-status" role="status"></p>
+  <button id="edit-access-retry" class="tb-btn" type="button" hidden></button>
 </div>
 
 <!-- ══ SIDEBAR ══ -->
@@ -432,7 +461,7 @@ body.sb-open #edit-container{left:var(--sbw)}
 </div>
 
 <!-- ══ MAIN ══ -->
-<div id="main">
+<main id="main" tabindex="0" aria-label="Document">
   <!-- Landing -->
   <div id="drop-zone">
     <div id="drop-target">
@@ -466,19 +495,34 @@ body.sb-open #edit-container{left:var(--sbw)}
     <div id="view-divider" role="separator" tabindex="0" aria-label="Split View divider" aria-orientation="vertical" aria-controls="view-primary" aria-valuemin="20" aria-valuemax="80" aria-valuenow="50" title="Resize Split View" hidden></div>
     <div id="view-secondary" class="reading-pane" role="region" aria-label="Second document view" tabindex="0" hidden></div>
   </div>
-</div>
+</main>
 
 <!-- Edit mode (fixed split pane, outside #main to avoid margin-left interference) -->
 <div id="edit-container">
   <div id="editor-pane">
     <div id="editor-header">
       <span id="editor-fname">—</span>
-      <div style="display:flex;align-items:center;gap:4px;margin-right:8px;">
-        <button class="sb-icon-btn" id="editor-undo" title="Undo (Ctrl+Z)">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+      <div id="editor-tools" role="group" aria-label="Editor actions">
+        <div id="editor-history" role="group" aria-label="Edit history">
+          <button class="tb-btn tool-icon" id="editor-undo" title="Undo (Ctrl+Z)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+          </button>
+          <button class="tb-btn tool-icon" id="editor-redo" title="Redo (Ctrl+Y)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"/></svg>
+          </button>
+        </div>
+        <button class="tb-btn" id="tb-save" style="display:none" title="Save (Ctrl+S)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+          <span class="tool-label">Save</span>
         </button>
-        <button class="sb-icon-btn" id="editor-redo" title="Redo (Ctrl+Y)">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"/></svg>
+        <button class="tb-btn on" id="tb-autosave" title="Toggle Auto Save" aria-label="Auto Save">
+          <svg id="i-autosave-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/><path d="m9 14 2 2 4-4"/></svg>
+          <svg id="i-autosave-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/><path d="m3 3 18 18"/></svg>
+          <span class="tool-label">Auto Save</span>
+        </button>
+        <button class="tb-btn tool-icon" id="tb-scroll-link" title="Link editor and preview scrolling" aria-label="Scroll Lock" aria-pressed="false">
+          <svg id="i-link-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+          <svg id="i-link-locked" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/><rect x="8" y="11" width="8" height="7" rx="1.5"/><path d="M10 11V9a2 2 0 0 1 4 0v2"/></svg>
         </button>
       </div>
       <span id="save-status" class="readonly">Read only</span>
@@ -570,7 +614,7 @@ async function loadSession(intent){
     const [dirs,files,currentFile,owner,desktopFiles,desktopCurrent,desktopDirectories]=requests.map(request=>request.result);
     for(const [index,handle] of (dirs||[]).entries()){
       if(!handle)continue;
-      const group={handle,name:handle.name,files:[],open:false,writable:await checkWritePerm(handle)};
+      const group={handle,name:handle.name,files:[],open:false};
       const saved=desktopDirectories?.[index];
       if(desktopHost&&saved?.directoryId)Object.assign(group,saved,{directoryRestorePending:true});
       dirGroups.push(group);
@@ -606,10 +650,7 @@ async function loadSession(intent){
     const doc=makeDocument(found.file,found.group);
     if(foundGroup?.restoreError)doc.unavailable=foundGroup.restoreError;
     else await readDocument(doc,false);
-    if(found.group.handle&&!doc.unavailable){
-      try{await reconcileDirectoryFiles(found.group,await listMdFiles(found.group.handle));}
-      catch(e){}
-    }
+    if(found.group.handle)await scanDirectory(found.group);
     if(intent!==documentIntent||activeDocument)return;
     found.group.open=true;
     showDocument(doc);
@@ -684,7 +725,6 @@ const fileInput   = document.getElementById('file-input');
 const pasteInput  = document.getElementById('paste-input');
 const tbFile      = document.getElementById('tb-filename');
 const tbDirty     = document.getElementById('tb-dirty');
-const progressBar = document.getElementById('progress-bar');
 const saveStatus  = document.getElementById('save-status');
 const editorFname = document.getElementById('editor-fname');
 const tbScrollLink= document.getElementById('tb-scroll-link');
@@ -711,7 +751,9 @@ function setSidebar(open){
   sidebarOpen=open;
   sidebar.classList.toggle('open',open);
   bodyEl.classList.toggle('sb-open',open);
-  document.getElementById('tb-sidebar-toggle').classList.toggle('active',open);
+  const button=document.getElementById('tb-sidebar-toggle');
+  button.classList.toggle('active',open);
+  button.setAttribute('aria-pressed',String(open));
 }
 document.getElementById('tb-sidebar-toggle').addEventListener('click',()=>setSidebar(!sidebarOpen));
 
@@ -805,6 +847,13 @@ function sameFingerprint(a,b){
 function normalizeText(text){
   return text.replace(/\r\n?/g,'\n');
 }
+async function readFileSnapshot(file){
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  const text=new TextDecoder().decode(bytes);
+  return {text:normalizeText(text),fingerprint:await fingerprint(bytes),
+    bom:bytes[0]===0xef&&bytes[1]===0xbb&&bytes[2]===0xbf,eol:text.match(/\r\n|\r|\n/)?.[0]||'\n',
+    diskSize:file.size,diskModified:file.lastModified,diskCheckedAt:Date.now()};
+}
 async function readDocument(doc,requestAccess,handle=doc.entry.handle){
   try{
     if(doc.group?.directoryRestorePending)await restoreDirectoryAccess(doc.group);
@@ -826,13 +875,9 @@ async function readDocument(doc,requestAccess,handle=doc.entry.handle){
         doc.unavailable="Read permission is required to view this file. Click the filename you'd like to view in the sidebar to grant access.";
         return false;
       }
-      const bytes=new Uint8Array(await (await handle.getFile()).arrayBuffer());
-      const text=new TextDecoder().decode(bytes);
-      doc.fingerprint=await fingerprint(bytes);
-      doc.bom=bytes[0]===0xef&&bytes[1]===0xbb&&bytes[2]===0xbf;
-      doc.eol=text.match(/\r\n|\r|\n/)?.[0]||'\n';
-      doc.saved=doc.text=normalizeText(text);
-      doc.writable=await checkWritePerm(handle);
+      Object.assign(doc,await readFileSnapshot(await handle.getFile()));
+      doc.saved=doc.text;
+      doc.writable=doc.nativeWrite||await checkWritePerm(handle);
     }else{
       doc.saved=doc.text=normalizeText(await doc.entry.blob.text());
     }
@@ -868,6 +913,7 @@ async function prepareToLeaveCurrentFile(doc,message,{flushAuto=true,intent=docu
   return !isDirty(doc)||confirm(message);
 }
 function showDocument(doc){
+  showEditAccessStatus();
   clearTimeout(saveTimer);
   clearTimeout(previewTimer);
   activeDocument=doc;
@@ -895,12 +941,16 @@ function showDocument(doc){
     document.getElementById('tb-save').style.display=doc.entry.handle?'':'none';
     cmEditor.scrollTo(null,0);
     previewPane.scrollTop=0;
+    editPositionSource='editor';
+    editStartTop=cmEditor.getScrollInfo().top;
+    editStartPreviewTop=previewPane.scrollTop;
     setScrollLinked(scrollLinkedPref);
     refreshEditorLayout(doc);
   }
   updateSaveUI();
 }
 function clearDocument(){
+  showEditAccessStatus();
   clearTimeout(saveTimer);
   clearTimeout(previewTimer);
   if(isEditing){
@@ -934,25 +984,36 @@ function clearDocument(){
   updateSaveUI();
   onScroll();
 }
-async function activateEntry(entry,group,{intent=++documentIntent,idle=false,reload=false}={}){
+async function activateEntry(entry,group,{intent=++documentIntent,idle=false,reload=false,reselect=false}={}){
   const previous=activeDocument;
   if(intent!==documentIntent||(idle&&previous))return false;
   if(previous?.entry===entry&&!previous.unavailable&&!reload)return true;
+  const switchingInEdit=isEditing&&previous?.entry!==entry;
+  const isCurrent=()=>intent===documentIntent&&activeDocument===previous&&
+    (!switchingInEdit||isEditing)&&isVisibleEntry(group,entry);
+  const needsEditAccess=switchingInEdit&&entry.handle;
   if(reload){
     clearTimeout(saveTimer);
     await previous?.pending;
     if(intent!==documentIntent||previous!==activeDocument)return false;
   }
   const doc=makeDocument(entry,group);
+  if(reload&&previous?.nativeWrite)doc.nativeWrite=true;
+  const editAccess={reselect,retry:pick=>openFromSidebar(group,entry,{reselect:pick})};
+  // Try the permission request before reading or leaving the draft, while the click is fresh.
+  const checkedBeforeRead=needsEditAccess&&!entry.restorePending&&!group?.directoryRestorePending;
+  if(checkedBeforeRead&&!await ensureEditAccess(doc,isCurrent,editAccess))return false;
+  if(!isCurrent())return false;
   if(!await readDocument(doc,!idle&&!reload)){
-    if(!idle&&intent===documentIntent){accessNotice=doc.unavailable;updateSaveUI();}
+    if(!idle&&isCurrent())showFileNotice(doc.unavailable);
     return false;
   }
-  if(intent!==documentIntent||activeDocument!==previous||!isVisibleEntry(group,entry))return false;
+  if(!isCurrent())return false;
+  if(switchingInEdit&&!checkedBeforeRead&&!await ensureEditAccess(doc,isCurrent,editAccess))return false;
   if(!idle&&!await prepareToLeaveCurrentFile(previous,
     reload?'Discard unsaved changes and reload?':'Discard unsaved changes?',
     {intent,flushAuto:!reload}))return false;
-  if(intent!==documentIntent||activeDocument!==previous||!isVisibleEntry(group,entry))return false;
+  if(!isCurrent())return false;
   if(group)group.open=true;
   showDocument(doc);
   return true;
@@ -1011,6 +1072,7 @@ async function reconcileDirectoryFiles(group,files){
   const existing=new Map(group.files.map(file=>[file.name,file]));
   const singles=dirGroups.find(g=>g.isSingleFilesGroup);
   const result=[];
+  const promoted=[];
   for(const file of files){
     const old=existing.get(file.name);
     const standalone=singles?.files.filter(entry=>entry.name===file.name&&entry.handle)||[];
@@ -1020,7 +1082,11 @@ async function reconcileDirectoryFiles(group,files){
     }
     const entry=old&&await sameEntry(old.handle,file.handle)?old:matched||file;
     result.push(entry);
-    if(matched){
+    if(matched)promoted.push({matched,entry});
+  }
+  if(group.unloading)return;
+  if(promoted.length){
+    for(const {matched,entry} of promoted){
       singles.files=singles.files.filter(item=>item!==matched);
       for(const doc of new Set([activeDocument,...readingDocuments.values()])){
         if(doc?.entry!==matched)continue;
@@ -1030,26 +1096,25 @@ async function reconcileDirectoryFiles(group,files){
     }
   }
   group.files=result;
-  group.listed=true;
 }
 async function importDirectory(handle){
   for(const group of dirGroups){
     if(await sameEntry(group.handle,handle))return {group,added:false};
   }
-  const group={handle,name:handle.name,files:[],open:true,writable:false};
+  const group={handle,name:handle.name,files:[],open:true};
   const files=await listMdFiles(handle);
-  group.writable=await checkWritePerm(handle);
   await reconcileDirectoryFiles(group,files);
+  group.listingState='ready';
   dirGroups.push(group);
   return {group,added:true};
 }
-async function importFile(item){
+async function importFile(item,{drop}){
   if(item.handle){
     const found=await findFileEntry(item.handle,{discover:true});
     if(found){
       const restoring=activeDocument?.entry===found.file&&activeDocument.needsReadAccess;
-      if(restoring||found.file.hidden||found.group.hidden)found.file.handle=item.handle;
-      if(item.fileId){
+      if(!drop&&restoring||found.file.hidden||found.group.hidden)found.file.handle=item.handle;
+      if(item.fileId&&(!drop||!found.file.fileId)){
         found.file.handle=item.handle;
         found.file.restorePending=false;
       }
@@ -1075,12 +1140,116 @@ async function checkWritePerm(handle){
 async function requestWritePerm(handle){
   try{return await handle.requestPermission({mode:'readwrite'})==='granted';}catch(e){return false;}
 }
+function desktopWriteTarget(doc){
+  const {entry,group}=doc;
+  const fileId=entry.nativeFileId||entry.fileId;
+  if(!desktopHost||!entry.handle||!fileId&&!group?.directoryId)return null;
+  return {fileId,directoryId:group?.directoryId,name:entry.name};
+}
+function desktopWriteNotice(result,name){
+  if(result==='missing')return name+' was moved or is no longer at its saved location.';
+  if(result==='read-only')return 'Windows could not write to '+name+'. Check that the file and folder are writable.';
+  if(result==='io')return 'Windows could not open '+name+' for writing. It may be in use by another app.';
+  if(result==='size')return 'This file is too large to save through the Windows fallback.';
+  if(result==='conflict')return 'File changed on disk. Your edits were not saved. Reload to use the disk version.';
+  return 'Windows could not restore write access to '+name+'.';
+}
+async function ensureEditAccess(doc,isCurrent,{reselect,retry}){
+  if(!isCurrent())return false;
+  const entry=doc.entry;
+  const original=entry.handle;
+  if(!original)return true;
+  let handle=original,replacement,message,recovery;
+  const isSameFile=async chosen=>!!chosen&&
+    (!!entry.fileId&&chosen.fileId===entry.fileId||await sameEntry(original,chosen.handle));
+  const showRetry=label=>({label,run:()=>{if(isCurrent())return retry(!!desktopHost);}});
+  let canReselect=false;
+  const nativeTarget=()=>replacement?.fileId?{fileId:replacement.fileId}:desktopWriteTarget(doc);
+  const checkNative=async()=>{
+    const target=nativeTarget();
+    if(!target){canReselect=true;return 'unknown';}
+    const {result}=await requestDesktopFiles('check-write',target.fileId,target);
+    canReselect=!reselect&&result==='unknown';
+    if(result==='ok'){doc.nativeWrite=true;return 'ok';}
+    return result;
+  };
+  try{
+    const mode={mode:'readwrite'};
+    if(desktopHost&&reselect){
+      const reply=await requestDesktopFiles('pick-files',entry.fileId,{locate:true,restoreWrite:true});
+      if(!isCurrent())return false;
+      replacement=reply.files[0];
+      if(!await isSameFile(replacement)){
+        if(isCurrent())showEditAccessStatus(reply.error||(replacement
+          ? 'That is a different file. Select '+doc.name+' to continue.'
+          : 'File selection canceled. Write access to '+doc.name+' was not changed.'),showRetry('Reselect file...'));
+        return false;
+      }
+      if(!isCurrent())return false;
+      handle=replacement.handle;
+    }
+    let permission=await handle.queryPermission(mode);
+    if(!isCurrent())return false;
+    if(permission!=='granted'&&!desktopHost){
+      permission=await handle.requestPermission(mode);
+    }
+    if(!isCurrent())return false;
+    if(permission!=='granted'&&desktopHost){
+      const result=await checkNative();
+      if(result!=='ok')message=desktopWriteNotice(result,doc.name);
+    }else if(permission!=='granted'){
+      message='Write access was not granted for '+doc.name+
+        '. If no prompt appears, check this page\'s file editing permission in your browser settings.';
+      recovery=showRetry('Retry write access');
+    }else{
+      await handle.getFile();
+      if(!isCurrent())return false;
+      // Check that a write can start without writing or committing anything to the file.
+      const stream=await handle.createWritable();
+      await stream.abort();
+    }
+  }catch(e){
+    if(!isCurrent())return false;
+    if(desktopHost&&e.name!=='NotFoundError'){
+      const result=await checkNative();
+      if(result!=='ok')message=desktopWriteNotice(result,doc.name);
+    }else{
+      message=e.name==='NotFoundError' ? doc.name+' was moved or is no longer at its saved location.'
+        : 'Write access was not granted for '+doc.name+'.';
+      if(e.name!=='NotFoundError')recovery=showRetry('Retry write access');
+    }
+  }
+  if(!isCurrent()||entry.handle!==original)return false;
+  doc.writable=!message;
+  if(message)showEditAccessStatus(message,canReselect?showRetry('Reselect file...'):recovery);
+  else if(handle!==original){
+    entry.handle=handle;
+    entry.restorePending=false;
+    if(replacement.fileId&&replacement.fileId!==entry.fileId){
+      // Reselecting a legacy entry grants access for this session, not a new saved path.
+      entry.nativeFileId=replacement.fileId;
+      entry.path=replacement.path;
+    }
+    void saveSession();
+  }
+  return !message;
+}
+let retryEditAccess;
+function showEditAccessStatus(message='',recovery){
+  retryEditAccess=recovery?.run;
+  const button=document.getElementById('edit-access-retry');
+  button.hidden=!retryEditAccess;
+  button.textContent=recovery?.label||'';
+  document.getElementById('edit-access-notice').hidden=!message;
+  document.getElementById('edit-access-status').textContent=message;
+}
+document.getElementById('edit-access-retry').addEventListener('click',()=>retryEditAccess?.());
 function queueFileOperation(operation){
   const next=fileImports.then(()=>startup).then(operation);
   fileImports=next.catch(e=>console.warn('File operation failed:',e));
   return next;
 }
-function importBatch(items,{intent=documentIntent,open='idle',reveal=false,skipped=0}={}){
+function importBatch(items,{intent=documentIntent,open='idle',reveal=false,skipped=0,drop=false}={}){
   return queueFileOperation(async()=>{
     const candidates=[];
     const addedDirectories=new Map();
@@ -1088,7 +1257,14 @@ function importBatch(items,{intent=documentIntent,open='idle',reveal=false,skipp
     const batch=await items;
     for(const item of batch){
       if(item?.handle?.kind!=='directory'||addedDirectories.has(item))continue;
-      try{addedDirectories.set(item,await importDirectory(item.handle));}
+      try{
+        const imported=await importDirectory(item.handle);
+        if(item.directoryId&&!imported.group.directoryId){
+          imported.group.handle=item.handle;
+          rememberDesktopDirectory(imported.group,item);
+        }
+        addedDirectories.set(item,imported);
+      }
       catch(e){failed++;}
     }
     for(const item of batch){
@@ -1099,7 +1275,7 @@ function importBatch(items,{intent=documentIntent,open='idle',reveal=false,skipp
           for(const file of imported.group.files)candidates.push({group:imported.group,file});
         }
       }else if(item.handle?.kind==='file'||item.blob){
-        const candidate=await importFile(item);
+        const candidate=await importFile(item,{drop});
         if(item.path)candidate.file.path=item.path;
         if(item.fileId)candidate.file.fileId=item.fileId;
         candidates.push(candidate);
@@ -1112,7 +1288,7 @@ function importBatch(items,{intent=documentIntent,open='idle',reveal=false,skipp
     const seen=new Set();
     for(const {file,group} of candidates){
       if(intent!==documentIntent||open==='none')break;
-      const retryCurrent=!!(file.fileId&&activeDocument?.entry===file&&activeDocument.unavailable);
+      const retryCurrent=!drop&&!!(file.fileId&&activeDocument?.entry===file&&activeDocument.unavailable);
       if(open==='idle'&&(activeDocument||splitViewOpen)&&!retryCurrent)continue;
       if(seen.has(file))continue;
       seen.add(file);
@@ -1126,44 +1302,91 @@ function importBatch(items,{intent=documentIntent,open='idle',reveal=false,skipp
     if(batch.some(Boolean))await saveSession();
   });
 }
-async function unlockDir(g){
-  if(desktopHost){
-    try{
-      const reply=await requestDesktopFiles('pick-directory',g.directoryId);
-      if(reply.error)throw Error(reply.error);
-      const selected=reply.directory;
-      if(!selected||!dirGroups.includes(g))return false;
-      if(!await sameEntry(selected.handle,g.handle)){
-        showFileNotice('Select the same folder to grant access, or use Add directory to add a different folder.');
-        return false;
-      }
-      await addPickedDirectory(selected);
-      return g.writable;
-    }catch(e){showFileNotice('Could not open the folder: '+e.message);return false;}
-  }
-  if(!await requestWritePerm(g.handle))return false;
-  return queueFileOperation(async()=>{
-    if(!dirGroups.includes(g))return false;
-    g.writable=true;
-    g.open=true;
-    try{await refreshGroup(g);}
-    catch(e){showFileNotice('Could not refresh '+g.name+': '+e.message);}
-    renderFilesSidebar();
-    await saveSession();
-    if(activeDocument?.group===g){
-      activeDocument.writable=await checkWritePerm(activeDocument.entry.handle);
-      updateSaveUI();
+function directoryFailureState(error){
+  if(error.name==='NotFoundError'||error.directoryCode==='missing')return 'missing';
+  if(error.name==='NotAllowedError'||error.name==='SecurityError'||error.directoryCode==='access')return 'access';
+  return 'error';
+}
+function directoryPresent(group){
+  return dirGroups.includes(group)&&!group.unloading;
+}
+async function scanDirectory(group,{resetHidden=false}={}){
+  if(!directoryPresent(group))return;
+  group.listingState='loading';
+  group.recoveryNotice='';
+  renderFilesSidebar();
+  try{
+    await restoreDirectoryAccess(group);
+    const files=await listMdFiles(group.handle);
+    if(!directoryPresent(group))return;
+    await reconcileDirectoryFiles(group,files);
+    if(!directoryPresent(group))return;
+    if(resetHidden)group.files.forEach(file=>{file.hidden=false;});
+    group.listingState='ready';
+    group.recoveryNotice='';
+  }catch(e){
+    if(!directoryPresent(group))return;
+    group.listingState=directoryFailureState(e);
+    if(group.listingState==='access'&&!desktopHost){
+      try{group.readDenied=await group.handle.queryPermission({mode:'read'})==='denied';}
+      catch(e){group.readDenied=true;}
     }
-    return true;
-  });
+  }
+}
+function directoryAccessAction(group){
+  if(group.listingState==='access'&&!desktopHost&&!group.readDenied&&
+    typeof group.handle.requestPermission==='function')return 'Restore folder access';
+  return desktopHost||directoryPickerOK?'Reselect folder...':'Retry folder access';
+}
+async function recoverDirectory(group){
+  if(group.recovering||!directoryPresent(group))return;
+  group.recovering=true;
+  try{
+    const action=directoryAccessAction(group);
+    let handle=group.handle;
+    if(action==='Restore folder access'){
+      if(await handle.requestPermission({mode:'read'})!=='granted'){
+        if(!directoryPresent(group))return;
+        group.readDenied=true;
+        group.recoveryNotice='Read access was not granted.';
+        renderFilesSidebar();
+        return;
+      }
+    }else if(desktopHost){
+      const reply=await requestDesktopFiles('pick-directory',group.directoryId,{locate:true});
+      if(reply.error)throw Error(reply.error);
+      if(!reply.directory)return;
+      handle=reply.directory.handle;
+    }else if(directoryPickerOK){
+      handle=await window.showDirectoryPicker({mode:'read'});
+    }
+    await queueFileOperation(async()=>{
+      if(!directoryPresent(group))return;
+      if(!await sameEntry(handle,group.handle)){
+        group.recoveryNotice='Select the same folder, or use Add directory to add a different folder.';
+        renderFilesSidebar();
+        return;
+      }
+      if(!directoryPresent(group))return;
+      group.handle=handle;
+      group.directoryRestorePending=false;
+      group.open=true;
+      await scanDirectory(group);
+      if(!directoryPresent(group))return;
+      renderFilesSidebar();
+      await saveSession();
+    });
+  }catch(e){
+    if(e.name!=='AbortError'&&directoryPresent(group)){
+      group.recoveryNotice=e.message;
+      renderFilesSidebar();
+    }
+  }finally{group.recovering=false;}
 }
 async function refreshGroup(g){
   if(!dirGroups.includes(g))return;
   if(g.handle){
-    await restoreDirectoryAccess(g);
-    g.writable=await checkWritePerm(g.handle);
-    await reconcileDirectoryFiles(g,await listMdFiles(g.handle));
-    g.files.forEach(file=>{file.hidden=false;});
+    await scanDirectory(g,{resetHidden:true});
   }else{
     const keep=await Promise.all(g.files.map(async file=>{
       if(!file.handle)return true;
@@ -1178,36 +1401,34 @@ async function refreshGroup(g){
 async function restoreDirectoryAccess(group){
   if(!group.directoryRestorePending)return;
   const reply=await requestDesktopFiles('restore-directory',group.directoryId);
-  if(!reply.directory)throw Error(reply.error||'Windows could not reopen the folder.');
+  if(!reply.directory){
+    throw Object.assign(Error(reply.error||'Windows could not reopen the folder.'),{directoryCode:reply.errorCode});
+  }
   group.handle=reply.directory.handle;
   group.directoryRestorePending=false;
   group.restoreError='';
-  group.writable=await checkWritePerm(group.handle);
 }
 function refreshDir(g){
   return queueFileOperation(async()=>{
-    try{await refreshGroup(g);}
-    catch(e){showFileNotice('Could not refresh '+g.name+': '+e.message);}
+    await refreshGroup(g);
     renderFilesSidebar();
     await saveSession();
   });
 }
 function refreshAllDirs(){
   return queueFileOperation(async()=>{
-    for(const g of dirGroups){
-      try{await refreshGroup(g);}
-      catch(e){showFileNotice('Some directories could not be refreshed. Grant access in the sidebar.');}
-    }
+    for(const g of dirGroups)await refreshGroup(g);
     renderFilesSidebar();
     await saveSession();
   });
 }
-async function openFromSidebar(group,file){
+async function openFromSidebar(group,file,options){
+  showEditAccessStatus();
   if(desktopHost&&activeDocument?.entry===file&&canReopenFile(activeDocument)){
     await reopenFile(activeDocument);
     return;
   }
-  if(await activateEntry(file,group)){
+  if(await activateEntry(file,group,options)){
     renderFilesSidebar();
     await saveSession();
   }
@@ -1226,7 +1447,7 @@ async function refreshCurrentFile(){
   }
 }
 function isVisibleEntry(group,entry){
-  return !group||(!group.hidden&&!entry.hidden&&dirGroups.includes(group)&&group.files.includes(entry));
+  return !group||(!group.hidden&&!entry.hidden&&directoryPresent(group)&&group.files.includes(entry));
 }
 document.getElementById('tb-refresh').addEventListener('click',refreshCurrentFile);
 
@@ -1236,15 +1457,14 @@ function selectFilesTab(){
   sbPanelFiles.style.display='';
   sbPanelToc.style.display='none';
 }
-function addPickedDirectory({handle,path,directoryId}){
+function rememberDesktopDirectory(group,{path,directoryId}){
+  Object.assign(group,{path,directoryId,directoryRestorePending:false,restoreError:''});
+}
+function addPickedDirectory(item){
   return queueFileOperation(async()=>{
+    const {handle,directoryId}=item;
     const {group,added}=await importDirectory(handle);
-    if(directoryId){
-      group.path=path;
-      group.directoryId=directoryId;
-      group.directoryRestorePending=false;
-      group.restoreError='';
-    }
+    if(directoryId)rememberDesktopDirectory(group,item);
     if(!added){
       group.handle=handle;
       group.open=true;
@@ -1272,7 +1492,7 @@ document.getElementById('sb-add-dir').addEventListener('click',async()=>{
       if(reply.error)throw Error(reply.error);
       if(reply.directory)await addPickedDirectory(reply.directory);
     }else{
-      await addPickedDirectory({handle:await window.showDirectoryPicker({mode:'readwrite'})});
+      await addPickedDirectory({handle:await window.showDirectoryPicker({mode:'read'})});
     }
   }catch(e){if(e.name!=='AbortError')showFileNotice('Could not add directory: '+e.message);}
 });
@@ -1308,11 +1528,12 @@ async function createFile(g,name,cleanup){
   name=name.replace(/[/\\:*?"<>|]/g,'');
   if(!name){alert('Invalid filename.');return;}
   try{
-    if(!g.writable){
-      const ok=await unlockDir(g);
-      if(!ok){alert('Write permission required to create files.');return;}
-    }
-    const fh=await g.handle.getFileHandle(name,{create:true});
+    const handle=g.handle;
+    if(!directoryPresent(g))return;
+    if(!await requestWritePerm(handle)){alert('Write permission required to create files.');return;}
+    if(!directoryPresent(g))return;
+    if(g.handle!==handle)return;
+    const fh=await handle.getFileHandle(name,{create:true});
     cleanup();
     await refreshDir(g);
     const entry=await findFileEntry(fh);
@@ -1331,6 +1552,9 @@ function renderFilesSidebar(){
 
   dirGroups.forEach(g=>{
     if(g.hidden)return;
+    const needsRecovery=!g.isSingleFilesGroup&&['access','missing','error'].includes(g.listingState);
+    const recoveryAction=needsRecovery?directoryAccessAction(g):'';
+    const toggleLabel=g.isSingleFilesGroup?'Toggle individual files':'Toggle folder';
     const wrap=document.createElement('div');
     wrap.className='dir-group';
 
@@ -1338,7 +1562,7 @@ function renderFilesSidebar(){
     const hdr=document.createElement('div');
     hdr.className='dir-header';
     hdr.innerHTML=`
-      <button class="dir-chevron ${g.open?'open':''}" title="Toggle">
+      <button class="dir-chevron ${g.open?'open':''}" title="${toggleLabel}" aria-expanded="${g.open}">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
       </button>
       <span class="dir-icon" aria-hidden="true">
@@ -1347,18 +1571,18 @@ function renderFilesSidebar(){
       <span class="dir-name"></span>
       ${g.isSingleFilesGroup 
         ? '' 
-        : (g.writable
-          ? `<button class="sb-icon-btn dir-action add-file-btn" title="New .md file">
+        : (needsRecovery
+          ? `<button class="sb-icon-btn dir-action dir-recover-btn" title="${recoveryAction}" aria-label="${recoveryAction}">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+             </button>`
+          : g.listingState==='ready'?`<button class="sb-icon-btn dir-action add-file-btn" title="New .md file" aria-label="New .md file">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-             </button>`
-          : `<button class="sb-icon-btn dir-action lock-btn" title="Grant save access">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/></svg>
-             </button>`
+             </button>`:''
           )
       }
       ${g.isSingleFilesGroup 
         ? '' 
-        : `<button class="sb-icon-btn dir-action" title="Refresh">
+        : `<button class="sb-icon-btn dir-action dir-refresh-btn" title="Refresh" aria-label="Refresh folder">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
            </button>`
       }
@@ -1373,13 +1597,10 @@ function renderFilesSidebar(){
     const chevron=hdr.querySelector('.dir-chevron');
     function toggleGroup(){
       g.open=!g.open;
-      if(g.open&&g.handle&&!g.listed){
+      if(g.open&&g.handle&&g.listingState!=='ready'){
         queueFileOperation(async()=>{
-          if(!dirGroups.includes(g))return;
-          try{
-            await restoreDirectoryAccess(g);
-            await reconcileDirectoryFiles(g,await listMdFiles(g.handle));
-          }catch(e){if(desktopHost)showFileNotice(e.message);}
+          if(!directoryPresent(g)||!g.open||g.listingState==='ready')return;
+          await scanDirectory(g);
           renderFilesSidebar();
         });
       }
@@ -1388,37 +1609,18 @@ function renderFilesSidebar(){
     chevron.addEventListener('click',e=>{e.stopPropagation();toggleGroup();});
     hdr.addEventListener('click',toggleGroup);
 
-    const actions=hdr.querySelectorAll('.dir-action');
-    if(actions.length > 0) {
-      if(g.isSingleFilesGroup) {
-        actions[0].addEventListener('click', async e=>{
-          e.stopPropagation();
-          if(confirm('Remove individual files from the sidebar view? Refresh will re-sync available files.')) {
-            await hideIndividualFilesGroup(g);
-          }
-        });
-      } else {
-        if(g.writable){
-          actions[0].addEventListener('click',e=>{e.stopPropagation();showNewFileInput(g,wrap);});
-          actions[1].addEventListener('click',e=>{e.stopPropagation();refreshDir(g);});
-          actions[2].addEventListener('click',async e=>{
-            e.stopPropagation();
-            if(confirm(`Unload directory "${g.name}" from the sidebar? Add it again to reload it.`)) {
-              await unloadDirectoryGroup(g);
-            }
-          });
-        } else {
-          actions[0].addEventListener('click',async e=>{e.stopPropagation();await unlockDir(g);});
-          actions[1].addEventListener('click',e=>{e.stopPropagation();refreshDir(g);});
-          actions[2].addEventListener('click',async e=>{
-            e.stopPropagation();
-            if(confirm(`Unload directory "${g.name}" from the sidebar? Add it again to reload it.`)) {
-              await unloadDirectoryGroup(g);
-            }
-          });
-        }
+    hdr.querySelector('.add-file-btn')?.addEventListener('click',e=>{e.stopPropagation();showNewFileInput(g,wrap);});
+    hdr.querySelector('.dir-recover-btn')?.addEventListener('click',e=>{e.stopPropagation();void recoverDirectory(g);});
+    hdr.querySelector('.dir-refresh-btn')?.addEventListener('click',e=>{e.stopPropagation();void refreshDir(g);});
+    hdr.querySelector('.remove-dir-btn').addEventListener('click',async e=>{
+      e.stopPropagation();
+      if(g.isSingleFilesGroup){
+        if(confirm('Remove individual files from the sidebar view? Refresh will re-sync available files.'))
+          await hideIndividualFilesGroup(g);
+      }else if(confirm(`Unload directory "${g.name}" from the sidebar? Add it again to reload it.`)){
+        await unloadDirectoryGroup(g);
       }
-    }
+    });
 
     wrap.appendChild(hdr);
 
@@ -1427,18 +1629,25 @@ function renderFilesSidebar(){
     wrap.appendChild(nfSlot);
 
     // File list
-    if(g.open){
+    if(g.open||needsRecovery){
       const fl=document.createElement('div');
       fl.className='dir-files';
-      if(g.files.length===0){
+      const status=g.recoveryNotice||(!g.isSingleFilesGroup&&({
+        loading:'Loading files...',access:'Folder access required',missing:'Folder not found',
+        error:"Couldn't read this folder"
+      }[g.listingState]||(!g.listingState?'Loading files...':'')));
+      if(status){
         const em=document.createElement('div');
-        em.className='no-md'; em.textContent='No .md files found';
+        em.className=needsRecovery?'no-md dir-status-error':'no-md';
+        em.setAttribute('role','status');
+        em.textContent=status;
         fl.appendChild(em);
-      } else {
+      }
+      if(g.open){
         const visibleFiles=g.files.filter(f=>!f.hidden);
-        if(visibleFiles.length===0){
+        if(!status&&visibleFiles.length===0){
           const em=document.createElement('div');
-          em.className='no-md'; em.textContent='No .md files visible';
+          em.className='no-md'; em.textContent=g.files.length?'No .md files visible':'No .md files found';
           fl.appendChild(em);
         }
         visibleFiles.forEach(f=>{
@@ -1504,11 +1713,15 @@ function hideIndividualFilesGroup(g){
   });
 }
 function unloadDirectoryGroup(g){
+  g.unloading=true;
   return removeFromSidebar(doc=>doc.group===g,()=>{
     g.files.forEach(forgetDesktopFile);
     if(desktopHost&&g.directoryId)
       desktopHost.postMessage({type:'forget-directory',id:crypto.randomUUID(),fileId:g.directoryId});
     dirGroups=dirGroups.filter(group=>group!==g);
+  }).finally(()=>{
+    g.unloading=false;
+    if(dirGroups.includes(g)&&g.open&&g.listingState==='loading')void refreshDir(g);
   });
 }
 function hideFileFromView(file){
@@ -1519,9 +1732,11 @@ function hideFileEntry(file){
   forgetDesktopFile(file);
 }
 function forgetDesktopFile(file){
-  if(!desktopHost||!file.fileId)return;
-  desktopHost.postMessage({type:'forget-file',id:crypto.randomUUID(),fileId:file.fileId});
+  if(!desktopHost)return;
+  for(const fileId of new Set([file.fileId,file.nativeFileId].filter(Boolean)))
+    desktopHost.postMessage({type:'forget-file',id:crypto.randomUUID(),fileId});
   delete file.fileId;
+  delete file.nativeFileId;
   delete file.restorePending;
 }
 
@@ -1575,17 +1790,12 @@ function buildTOCPanel(){
 // Scroll handler
 function readingScroller(){
   if(isEditing)return previewPane;
-  return splitViewOpen?activeReadingPane:window;
+  return splitViewOpen?activeReadingPane:mainScroll;
 }
 function onScroll(){
-  const scroller=readingScroller();
-  const root=document.documentElement;
-  const st=scroller===window?window.scrollY:scroller.scrollTop;
-  const dh=scroller===window?root.scrollHeight-window.innerHeight:scroller.scrollHeight-scroller.clientHeight;
-  progressBar.style.width=dh>0?(st/dh*100)+'%':'0%';
   if(sidebarTab!=='toc'||tocHeadings.length===0)return;
   let current=-1;
-  const threshold=readingViewportTop(scroller)+32;
+  const threshold=readingViewportTop(readingScroller())+32;
   tocHeadings.forEach((h,index)=>{
     if(h.getBoundingClientRect().top<threshold)current=index;
   });
@@ -1593,15 +1803,17 @@ function onScroll(){
     a.classList.toggle('active',index===current);
   });
 }
-window.addEventListener('scroll',onScroll,{passive:true});
+const mainScroll=document.getElementById('main');
+mainScroll.addEventListener('scroll',onScroll,{passive:true});
 previewPane.addEventListener('scroll',()=>{
   if(!isEditing)return;
+  if(!syncingScroll&&previewPane.scrollTop!==lastPreviewTop)editPositionSource='preview';
+  lastPreviewTop=previewPane.scrollTop;
   syncScrollFromPreview();
   onScroll();
 },{passive:true});
 
 // ── Split reading view ──────────────────────────────────────
-const toolbar=document.getElementById('toolbar');
 let splitViewOpen=false;
 let activeReadingPane=viewPrimary;
 let editingWrap=null;
@@ -1622,25 +1834,23 @@ function selectedReadingHtml(){
 }
 
 function readingViewportTop(scroller){
-  return scroller===window?toolbar.getBoundingClientRect().bottom:
-    scroller.getBoundingClientRect().top+scroller.clientTop;
+  return scroller.getBoundingClientRect().top+scroller.clientTop;
 }
 
 function scrollToReadingTarget(target,scroller,offset=0,behavior='smooth'){
-  const scrollTop=scroller===window?window.scrollY:scroller.scrollTop;
-  const top=scrollTop+target.getBoundingClientRect().top-readingViewportTop(scroller)+offset;
+  const top=scroller.scrollTop+target.getBoundingClientRect().top-readingViewportTop(scroller)+offset;
   scroller.scrollTo({top,behavior});
 }
 
 function captureReadingPosition(scroller,article,at){
-  const top=scroller===window?window.scrollY:scroller.scrollTop;
+  const top=scroller.scrollTop;
   if(!article||(at??top)<=1)return null;
   const viewportTop=readingViewportTop(scroller)+(at??top)-top;
   // Keep the same block in view even when narrower columns rewrap the text.
   let position=null;
   for(const [index,block] of Array.from(article.children).entries()){
     const {top,height}=block.getBoundingClientRect();
-    if(top>viewportTop)break;
+    if(top>viewportTop+1)break;
     if(height>0)position={index,fraction:(viewportTop-top)/height};
   }
   return position;
@@ -1677,6 +1887,7 @@ function activateReadingPane(pane){
   viewSecondary.classList.toggle('active',pane===viewSecondary);
   if(splitViewOpen&&changed){
     ++documentIntent;
+    showEditAccessStatus();
     const previous=activeDocument;
     activeDocument=readingDocuments.get(pane)||null;
     accessNotice='';
@@ -1715,6 +1926,8 @@ async function selectReadingPane(pane){
 
 function setSplitView(open){
   if(open===splitViewOpen||(open&&(isEditing||dropZone.style.display!=='none')))return;
+  ++documentIntent;
+  showEditAccessStatus();
   const scroller=readingScroller();
   const article=selectedReadingArticle();
   const position=captureReadingPosition(scroller,article);
@@ -1750,7 +1963,7 @@ function setSplitView(open){
     viewSecondary.replaceChildren();
     readingDocuments.clear();
     readingScrollTops.clear();
-    restoreReadingPosition(window,mdOut,keepPosition);
+    restoreReadingPosition(mainScroll,mdOut,keepPosition);
     updateDocumentToolbar();
     updateSaveUI();
     renderFilesSidebar();
@@ -1849,7 +2062,7 @@ function updateReadingWidthHandle(){
   readingWidthHandle.setAttribute('aria-valuetext',width+' pixels');
 }
 
-function resizeReadingWidth(width,position=captureReadingPosition(window,mdOut)){
+function resizeReadingWidth(width,position=captureReadingPosition(mainScroll,mdOut)){
   if(width===null){
     viewContainer.style.removeProperty('--reading-width');
   }else{
@@ -1858,7 +2071,7 @@ function resizeReadingWidth(width,position=captureReadingPosition(window,mdOut))
     viewContainer.style.setProperty('--reading-width',clamped+'px');
   }
   updateReadingWidthHandle();
-  restoreReadingPosition(window,mdOut,position);
+  restoreReadingPosition(mainScroll,mdOut,position);
 }
 
 readingWidthHandle.addEventListener('pointerdown',e=>{
@@ -1867,7 +2080,7 @@ readingWidthHandle.addEventListener('pointerdown',e=>{
     id:e.pointerId,
     startX:e.clientX,
     width:viewPrimary.offsetWidth,
-    position:captureReadingPosition(window,mdOut)
+    position:captureReadingPosition(mainScroll,mdOut)
   };
   readingWidthHandle.setPointerCapture(e.pointerId);
   readingWidthHandle.classList.add('dragging');
@@ -1978,6 +2191,26 @@ function previewTopFromEditor(){
     ?mapScroll(cmEditor.getScrollInfo().top,anchors,'editorTop','previewTop')
     :proportionalPreviewFromEditor();
 }
+function previewTopFromSourceLine(){
+  const {top}=cmEditor.getScrollInfo();
+  if(top<=1)return 0;
+  const lines=sourceHeadingLines();
+  const headings=Array.from(selectedReadingArticle().querySelectorAll(readingHeadingSelector));
+  const limit=previewPane.scrollHeight-previewPane.clientHeight;
+  const anchors=[{line:0,top:0}];
+  if(lines.length===headings.length){
+    for(const [i,heading] of headings.entries()){
+      anchors.push({line:lines[i],top:previewPane.scrollTop+
+        heading.getBoundingClientRect().top-readingViewportTop(previewPane)});
+    }
+  }
+  anchors.push({line:cmEditor.lineCount(),top:previewPane.scrollHeight});
+  // Line numbers stay stable even when CodeMirror remeasures wrapped lines offscreen.
+  const line=cmEditor.lineAtHeight(top+1,'local');
+  const start=cmEditor.heightAtLine(line,'local'), next=cmEditor.heightAtLine(line+1,'local');
+  const fraction=next>start?Math.max(0,Math.min(1,(top-start)/(next-start))):0;
+  return Math.min(limit,mapScroll(line+fraction,anchors,'line','top'));
+}
 function withScrollSync(fn){
   syncingScroll=true;
   fn();
@@ -1986,21 +2219,29 @@ function withScrollSync(fn){
 function syncScrollFromEditor(){
   if(!scrollLinked||!isEditing||!cmEditor||syncingScroll)return;
   const target=previewTopFromEditor();
-  withScrollSync(()=>{previewPane.scrollTop=target;});
+  withScrollSync(()=>{
+    previewPane.scrollTop=target;
+    lastPreviewTop=previewPane.scrollTop;
+  });
 }
 function syncScrollFromPreview(){
   if(!scrollLinked||!isEditing||!cmEditor||syncingScroll)return;
+  withScrollSync(()=>{
+    cmEditor.scrollTo(null,editorTopFromPreview());
+    lastEditorTop=cmEditor.getScrollInfo().top;
+  });
+}
+function editorTopFromPreview(){
   const anchors=getScrollAnchors();
-  const hasHeadings=anchors&&anchors.length>2;
-  const target=hasHeadings
+  return anchors?.length>2
     ? mapScroll(previewPane.scrollTop,anchors,'previewTop','editorTop')
     : proportionalEditorFromPreview();
-  withScrollSync(()=>{cmEditor.scrollTo(null,target);});
 }
 function setScrollLinked(linked){
   scrollLinked=linked;
   scrollLinkedPref=linked;
   tbScrollLink.classList.toggle('on',linked);
+  tbScrollLink.setAttribute('aria-pressed',String(linked));
   tbScrollLink.title=linked?'Unlock editor and preview scrolling':'Link editor and preview scrolling';
   document.getElementById('i-link-open').style.display=linked?'none':'block';
   document.getElementById('i-link-locked').style.display=linked?'block':'none';
@@ -2104,13 +2345,18 @@ function render(){
   }else{
     renderDocumentContent(docWrap,activeDocument);
     invalidateScrollAnchors();
-    window.scrollTo(0,0);
+    mainScroll.scrollTop=0;
   }
   buildTOCPanel();
   onScroll();
 }
 
 // ── Edit mode ───────────────────────────────────────────────
+let editPositionSource='editor';
+let lastEditorTop=0;
+let lastPreviewTop=0;
+let editStartTop=0;
+let editStartPreviewTop=0;
 function continueMarkdownList(cm){
   if(cm.listSelections().length!==1||cm.somethingSelected())return CodeMirror.Pass;
   const cursor=cm.getCursor();
@@ -2149,35 +2395,60 @@ function initCodeMirror(){
     scheduleAutoSave();
     schedulePreviewRender();
   });
-  cmEditor.on('scroll',syncScrollFromEditor);
+  cmEditor.on('scroll',()=>{
+    const top=cmEditor.getScrollInfo().top;
+    if(isEditing&&!syncingScroll&&top!==lastEditorTop)editPositionSource='editor';
+    lastEditorTop=top;
+    syncScrollFromEditor();
+  });
+  cmEditor.on('viewportChange',invalidateScrollAnchors);
 }
 
-function refreshEditorLayout(doc,focus=false){
+function refreshEditorLayout(doc){
   setTimeout(()=>{
     if(!isEditing||doc!==activeDocument)return;
     cmEditor.refresh();
     invalidateScrollAnchors();
     syncScrollFromEditor();
-    if(focus)cmEditor.focus();
   },50);
 }
-function captureEditStart(pane){
-  const article=pane.querySelector('article');
+function captureEditStart(scroller,article){
+  const position=captureReadingPosition(scroller,article);
+  if(!splitViewOpen)return {position,heading:-1,headingCount:0};
   const headings=Array.from(article.querySelectorAll(readingHeadingSelector));
-  const top=readingViewportTop(pane);
+  const top=readingViewportTop(scroller);
   let heading=-1;
   headings.forEach((element,index)=>{
     if(element.getBoundingClientRect().top<=top+32)heading=index;
   });
-  return {heading,headingCount:headings.length,
-    position:captureReadingPosition(pane,article)};
+  return {position,heading,headingCount:headings.length};
+}
+let pendingEdit=null;
+async function toggleEditMode(reselect=false){
+  if(isEditing){exitEditMode();return;}
+  const doc=activeDocument,pane=activeReadingPane,split=splitViewOpen;
+  if(!doc||doc.unavailable||pendingEdit?.isCurrent())return;
+  const intent=++documentIntent;
+  const isCurrent=()=>intent===documentIntent&&doc===activeDocument&&pane===activeReadingPane&&
+    split===splitViewOpen&&!isEditing&&(!doc.group||isVisibleEntry(doc.group,doc.entry));
+  const request={isCurrent};
+  pendingEdit=request;
+  try{
+    showEditAccessStatus();
+    await doc.pending;
+    if(!await ensureEditAccess(doc,isCurrent,{reselect,retry:toggleEditMode})||!isCurrent())return;
+    accessNotice='';
+    enterEditMode();
+  }finally{
+    if(pendingEdit===request)pendingEdit=null;
+  }
 }
 function enterEditMode(){
   const doc=activeDocument;
   if(!doc||doc.unavailable)return;
-  const start=splitViewOpen?captureEditStart(activeReadingPane):null;
+  const start=captureEditStart(readingScroller(),selectedReadingArticle());
   initCodeMirror();
-  if(start){
+  if(splitViewOpen){
     const other=otherReadingPane(activeReadingPane);
     splitEdit={otherPosition:captureReadingPosition(other,other.querySelector('article'))};
     editingWrap=docWrap.cloneNode(true);
@@ -2198,36 +2469,35 @@ function enterEditMode(){
   editorFname.textContent=currentName;
   updateSaveUI();
   document.getElementById('tb-edit').classList.add('on');
+  document.getElementById('tb-edit').setAttribute('aria-pressed','true');
   document.getElementById('tb-save').style.display=doc.entry.handle?'':'none';
-  tbAutoSave.style.display='';
-  tbScrollLink.style.display='';
-  setScrollLinked(scrollLinkedPref);
-  if(start){
+  withScrollSync(()=>{
+    setScrollLinked(scrollLinkedPref);
     cmEditor.focus();
     cmEditor.refresh();
     invalidateScrollAnchors();
     const info=cmEditor.getScrollInfo();
-    const lines=sourceHeadingLines();
+    const lines=splitViewOpen?sourceHeadingLines():[];
     const line=start.heading>=0&&lines.length===start.headingCount?lines[start.heading]:null;
-    withScrollSync(()=>{
-      if(line!==null){
-        cmEditor.setCursor(line,0);
-        cmEditor.scrollTo(null,editorYForLine(line,info));
-        const heading=selectedReadingArticle().querySelectorAll(readingHeadingSelector)[start.heading];
-        if(heading)scrollToReadingTarget(heading,previewPane,0,'instant');
-      }else{
-        restoreReadingPosition(previewPane,selectedReadingArticle(),start.position);
-        const anchors=getScrollAnchors();
-        cmEditor.scrollTo(null,anchors?.length>2
-          ?mapScroll(previewPane.scrollTop,anchors,'previewTop','editorTop')
-          :proportionalEditorFromPreview());
-        const top=cmEditor.getScrollInfo().top;
-        cmEditor.setCursor(cmEditor.lineAtHeight(top,'local'),0);
-        cmEditor.scrollTo(null,top);
-      }
-    });
-    buildTOCPanel();
-  }else refreshEditorLayout(doc,true);
+    if(line!==null){
+      cmEditor.setCursor(line,0);
+      cmEditor.scrollTo(null,editorYForLine(line,info));
+      const heading=selectedReadingArticle().querySelectorAll(readingHeadingSelector)[start.heading];
+      if(heading)scrollToReadingTarget(heading,previewPane,0,'instant');
+    }else{
+      restoreReadingPosition(previewPane,selectedReadingArticle(),start.position);
+      cmEditor.scrollTo(null,editorTopFromPreview());
+      const top=cmEditor.getScrollInfo().top;
+      cmEditor.setCursor(cmEditor.lineAtHeight(top,'local'),0);
+      cmEditor.scrollTo(null,top);
+    }
+    lastEditorTop=cmEditor.getScrollInfo().top;
+    lastPreviewTop=previewPane.scrollTop;
+    editStartTop=lastEditorTop;
+    editStartPreviewTop=lastPreviewTop;
+    editPositionSource='preview';
+  });
+  buildTOCPanel();
 }
 
 function leaveEditLayout(){
@@ -2240,22 +2510,31 @@ function leaveEditLayout(){
   viewContainer.style.display=splitViewOpen?'flex':'block';
   isEditing=false;
   document.getElementById('tb-edit').classList.remove('on');
-  document.getElementById('tb-save').style.display='none';
-  tbAutoSave.style.display='none';
-  tbScrollLink.style.display='none';
+  document.getElementById('tb-edit').setAttribute('aria-pressed','false');
 }
 function exitEditMode(){
+  ++documentIntent;
+  showEditAccessStatus();
   const doc=activeDocument;
   const session=splitEdit;
   let position=null;
-  if(session&&doc){
+  if(doc){
     clearTimeout(previewTimer);
-    renderDocumentContent(editingWrap,doc);
-    invalidateScrollAnchors();
-    position=captureReadingPosition(previewPane,selectedReadingArticle(),previewTopFromEditor());
+    const article=selectedReadingArticle();
+    const atEditStart=Math.abs(cmEditor.getScrollInfo().top-editStartTop)<1;
+    const previewMoved=Math.abs(previewPane.scrollTop-editStartPreviewTop)>=1;
+    if(!session&&editPositionSource==='preview'&&(atEditStart||!scrollLinked&&previewMoved)){
+      position=captureReadingPosition(previewPane,article);
+    }else{
+      renderDocumentContent(editingWrap,doc);
+      invalidateScrollAnchors();
+      position=captureReadingPosition(previewPane,article,
+        session?previewTopFromEditor():previewTopFromSourceLine());
+    }
   }
   leaveEditLayout();
   if(doc)render();
+  updateSaveUI();
   if(session&&splitViewOpen){
     const selected=activeReadingPane,other=otherReadingPane(selected);
     const otherDoc=readingDocuments.get(other);
@@ -2267,14 +2546,13 @@ function exitEditMode(){
     restoreReadingPosition(selected,selectedReadingArticle(),position);
     rememberReadingScrollTops();
     onScroll();
+  }else if(doc){
+    restoreReadingPosition(mainScroll,mdOut,position);
+    onScroll();
   }
-  updateSaveUI();
 }
 
-document.getElementById('tb-edit').addEventListener('click',()=>{
-  if(isEditing) exitEditMode();
-  else enterEditMode();
-});
+document.getElementById('tb-edit').addEventListener('click',()=>void toggleEditMode());
 
 // ── Save ──────────────────────────────────────────────────
 function showFileNotice(message){
@@ -2288,7 +2566,7 @@ function documentNotice(doc,notice=''){
   const reopen=canReopenFile(doc);
   return doc?.issue||notice||(reopen&&doc.needsReadAccess
     ? 'Read access was not restored. Reopen this file to grant access again.'
-    : doc?.unavailable)||
+    : doc?.unavailable)||doc?.viewDiskNotice||
     (doc&&!doc.entry.handle?'This copy is not linked to a file on disk. Edits are not saved.':'');
 }
 function updatePaneNotice(wrap,doc,notice){
@@ -2351,7 +2629,7 @@ function saveCurrentFile(auto=false,doc=activeDocument){
     updateSaveUI();
     let writable;
     try{
-      doc.writable=await (auto?checkWritePerm(handle):requestWritePerm(handle));
+      doc.writable=doc.nativeWrite||await (auto?checkWritePerm(handle):requestWritePerm(handle));
       if(!doc.writable){
         if(auto&&!doc.issue)accessNotice='Auto Save needs write access. Click Save to grant it.';
         else if(!auto&&!doc.issue)doc.issue='Write access was not granted. Your edits are still open.';
@@ -2359,27 +2637,41 @@ function saveCurrentFile(auto=false,doc=activeDocument){
       }
       const encoded=new TextEncoder().encode((doc.bom?'\uFEFF':'')+content.replace(/\n/g,doc.eol));
       const nextFingerprint=await fingerprint(encoded);
-      let diskFingerprint;
-      try{diskFingerprint=await fingerprint(new Uint8Array(await (await handle.getFile()).arrayBuffer()));}
-      catch(e){
-        doc.issue='Cannot verify the file on disk. Your edits were not saved.';
-        return;
+      if(doc.nativeWrite){
+        const target=desktopWriteTarget(doc);
+        const result=encoded.length>18*1024*1024?'size':(await requestDesktopFiles('save-file',target?.fileId,{
+          ...target,baseline:doc.fingerprint,content:bytesToBase64(encoded)
+        })).result;
+        if(result!=='ok'){
+          doc.issue=desktopWriteNotice(result,doc.name);
+          if(result!=='conflict')doc.issue+=' Your edits are still open.';
+          return;
+        }
+      }else{
+        let diskFingerprint;
+        try{diskFingerprint=await fingerprint(new Uint8Array(await (await handle.getFile()).arrayBuffer()));}
+        catch(e){
+          doc.issue='Cannot verify the file on disk. Your edits were not saved.';
+          return;
+        }
+        if(!sameFingerprint(doc.fingerprint,diskFingerprint)){
+          doc.issue='File changed on disk. Your edits were not saved. Reload to use the disk version.';
+          return;
+        }
+        writable=await handle.createWritable();
+        await writable.write(encoded);
+        await writable.close();
+        writable=null;
       }
-      if(!sameFingerprint(doc.fingerprint,diskFingerprint)){
-        doc.issue='File changed on disk. Your edits were not saved. Reload to use the disk version.';
-        return;
-      }
-      writable=await handle.createWritable();
-      await writable.write(encoded);
-      await writable.close();
-      writable=null;
       doc.saved=content;
       doc.fingerprint=nextFingerprint;
+      doc.diskCheckedAt=0;
+      doc.viewDiskNotice='';
       doc.issue='';
       if(doc===activeDocument)accessNotice='';
     }catch(e){
       if(writable)await writable.abort().catch(()=>{});
-      doc.issue='Save failed: '+e.message;
+      doc.issue='Save failed. Your edits are still open. '+e.message;
     }finally{
       doc.saving=false;
       if(doc===activeDocument)updateSaveUI();
@@ -2393,7 +2685,94 @@ function saveCurrentFile(auto=false,doc=activeDocument){
     if(doc===activeDocument&&doc.writable&&isDirty(doc)&&doc.text!==content)scheduleAutoSave(doc);
   });
 }
+function bytesToBase64(bytes){
+  if(bytes.toBase64)return bytes.toBase64();
+  let binary='';
+  for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
+  return btoa(binary);
+}
 document.getElementById('tb-save').addEventListener('click',()=>saveCurrentFile(false));
+
+// View mode reads fresh snapshots without asking for permissions or changing the current file selection.
+const viewDiskInterval=1500;
+let checkingViewDisk=false;
+let viewDiskTimer;
+function viewedDocuments(){
+  return splitViewOpen?[...new Set(readingDocuments.values())]:[activeDocument];
+}
+function canCheckViewDisk(doc,handle){
+  return !!(doc&&handle&&!isEditing&&!document.hidden&&!doc.unavailable&&!doc.pending&&!doc.reloading&&
+    !isDirty(doc)&&doc.entry.handle===handle&&isVisibleEntry(doc.group,doc.entry)&&viewedDocuments().includes(doc));
+}
+function refreshViewedDocument(doc){
+  const panes=splitViewOpen
+    ?[...readingDocuments].filter(([,openDoc])=>openDoc===doc).map(([pane])=>pane)
+    :[mainScroll];
+  for(const pane of panes){
+    const article=pane===mainScroll?mdOut:pane.querySelector('article');
+    const position=captureReadingPosition(pane,article);
+    const oldBlock=position&&article.children[position.index];
+    const id=oldBlock?.id,text=oldBlock?.textContent,tag=oldBlock?.tagName;
+    if(pane===mainScroll)renderDocumentContent(docWrap,doc);
+    else renderReadingPane(pane,doc);
+    if(position){
+      const blocks=Array.from(article.children);
+      const matches=blocks.filter(block=>id?block.id===id:block.tagName===tag&&block.textContent===text);
+      if(matches.length===1)position.index=blocks.indexOf(matches[0]);
+    }
+    restoreReadingPosition(pane,article,position);
+  }
+  if(doc===activeDocument){
+    updateDocumentToolbar();
+    buildTOCPanel();
+    onScroll();
+  }
+}
+async function checkViewDisk(doc){
+  const handle=doc?.entry?.handle;
+  if(!canCheckViewDisk(doc,handle))return;
+  const baseline=doc.fingerprint;
+  const canApply=()=>doc.fingerprint===baseline&&canCheckViewDisk(doc,handle);
+  try{
+    const file=await handle.getFile();
+    if(!canApply())return;
+    // Occasionally compare the bytes too: metadata can be unchanged after a same-size save.
+    const unchanged=file.size===doc.diskSize&&file.lastModified===doc.diskModified;
+    const snapshot=unchanged&&Date.now()-doc.diskCheckedAt<10000?null:await readFileSnapshot(file);
+    if(!canApply())return;
+    const notice=doc.viewDiskNotice;
+    doc.viewDiskNotice='';
+    if(snapshot){
+      const renderedTextChanged=doc.text!==snapshot.text;
+      Object.assign(doc,snapshot,{saved:snapshot.text});
+      if(renderedTextChanged)refreshViewedDocument(doc);
+      if(renderedTextChanged||notice)updateSaveUI();
+    }else if(notice)updateSaveUI();
+  }catch(e){
+    if(!canApply())return;
+    const message=e.name==='NotFoundError'
+      ?'File not found on disk. Showing the last loaded version.'
+      :'Could not read the file on disk. Showing the last loaded version.';
+    if(doc.viewDiskNotice!==message){
+      doc.viewDiskNotice=message;
+      updateSaveUI();
+    }
+  }
+}
+function scheduleViewDiskCheck(delay=viewDiskInterval){
+  clearTimeout(viewDiskTimer);
+  if(!document.hidden&&!checkingViewDisk)viewDiskTimer=setTimeout(checkViewDiskFiles,delay);
+}
+async function checkViewDiskFiles(){
+  checkingViewDisk=true;
+  try{await Promise.all(viewedDocuments().map(checkViewDisk));}
+  finally{
+    checkingViewDisk=false;
+    scheduleViewDiskCheck();
+  }
+}
+document.addEventListener('visibilitychange',()=>scheduleViewDiskCheck(0));
+window.addEventListener('focus',()=>scheduleViewDiskCheck(0));
 
 document.getElementById('editor-undo').addEventListener('click',()=>{
   if(cmEditor) {
@@ -2558,6 +2937,7 @@ document.addEventListener('click',e=>{
   reopenFile(activeDocument);
 });
 async function pickFiles(){
+  showEditAccessStatus();
   if(!desktopHost&&!filePickerOK){fileInput.click();return;}
   const intent=++documentIntent;
   try{
@@ -2586,27 +2966,33 @@ fileInput.addEventListener('change',e=>{
   if(files.length)importBatch(files,{intent:++documentIntent,open:'selected',reveal:true});
 });
 
-function captureDroppedItems(transfer){
+const maxDesktopDropItems=256;
+function captureDroppedItems(transfer,nativeDrop){
   const items=Array.from(transfer.items||[]).filter(item=>item.kind==='file');
-  if(!items.length)return Promise.resolve(Array.from(transfer.files||[])
-    .filter(file=>isMarkdownName(file.name)).map(blob=>({blob})));
-  // The browser only exposes these handles during this drop event.
-  return Promise.all(items.map(async item=>{
+  const sources=items.length?items:Array.from(transfer.files||[]);
+  const blobs=[];
+  // Capture the file objects and start every handle request in the drop event.
+  const fallback=Promise.all((nativeDrop?sources.slice(0,maxDesktopDropItems):sources).map(async source=>{
     let handleRequest;
-    try{handleRequest=item.getAsFileSystemHandle?.();}catch(e){}
+    try{handleRequest=source.getAsFileSystemHandle?.();}catch(e){}
     let blob;
-    try{blob=item.getAsFile();}catch(e){}
+    try{blob=items.length?source.getAsFile():source;}catch(e){}
+    blobs.push(blob??null);
     let handle;
     try{handle=await handleRequest;}catch(e){}
     if(handle?.kind==='directory'||(handle?.kind==='file'&&isMarkdownName(handle.name)))return {handle};
     return blob&&isMarkdownName(blob.name)?{blob}:null;
   }));
+  if(!nativeDrop||!blobs.some(Boolean))return fallback;
+  const resolved=requestDesktopFiles('resolve-drop',undefined,{},blobs);
+  return Promise.all([resolved,fallback]).then(([reply,items])=>
+    items.map((item,index)=>reply.dropped?.get(index)||item));
 }
 function handleDrop(e){
   e.preventDefault();
   e.stopPropagation();
   clearDragUI();
-  importBatch(captureDroppedItems(e.dataTransfer));
+  importBatch(captureDroppedItems(e.dataTransfer,!!desktopHost&&e.isTrusted),{drop:true});
 }
 function isFileDrag(e){
   return Array.from(e.dataTransfer?.types||[]).includes('Files');
@@ -2701,8 +3087,13 @@ document.addEventListener('click',event=>{
 // ── Copy HTML ────────────────────────────────────────────────
 document.getElementById('tb-copy-html').addEventListener('click',function(){
   navigator.clipboard.writeText(selectedReadingHtml()).then(()=>{
-    const orig=this.innerHTML;this.textContent='Copied!';
-    setTimeout(()=>{this.innerHTML=orig;},1800);
+    const [copy,check]=this.querySelectorAll('svg');
+    copy.style.display='none';
+    check.removeAttribute('hidden');
+    setTimeout(()=>{
+      copy.style.display='';
+      check.setAttribute('hidden','');
+    },1800);
   });
 });
 
@@ -2728,6 +3119,8 @@ function nextFrame(){
 }
 document.getElementById('tb-print').addEventListener('click',async()=>{
   if(isEditing)exitEditMode();
+  else if(pendingEdit?.isCurrent())++documentIntent;
+  showEditAccessStatus();
   await nextFrame();
   await nextFrame();
   window.print();
@@ -2735,14 +3128,12 @@ document.getElementById('tb-print').addEventListener('click',async()=>{
 
 // ── Keyboard shortcuts ───────────────────────────────────────
 document.addEventListener('keydown',e=>{
-  const inInput=e.target.tagName==='TEXTAREA'||e.target.tagName==='INPUT'||e.target.closest('#cm-wrap');
+  if(e.key==='Escape')showEditAccessStatus();
+  const inInput=e.target.tagName==='TEXTAREA'||e.target.tagName==='INPUT'||e.target.closest?.('#cm-wrap');
   
   if((e.ctrlKey||e.metaKey)&&(e.key==='e'||e.key==='E')){
     e.preventDefault();
-    if(activeDocument&&!activeDocument.unavailable){
-      if(isEditing) exitEditMode();
-      else enterEditMode();
-    }
+    if(!e.repeat)void toggleEditMode();
     return;
   }
   if((e.ctrlKey||e.metaKey)&&e.key==='s'){
@@ -2766,15 +3157,19 @@ setSidebar(true);
 const desktopHost=location.origin==='https://md-file-editor.invalid'?window.chrome?.webview:null;
 document.getElementById('sb-add-dir').disabled=!desktopHost&&!directoryPickerOK;
 const desktopRequests=new Map();
-function requestDesktopFiles(type,fileId,options={}){
+function requestDesktopFiles(type,fileId,options={},objects){
   const id=crypto.randomUUID();
   return new Promise(resolve=>{
     const timer=setTimeout(()=>{
       desktopRequests.delete(id);
       resolve({files:[],error:'The desktop app did not respond. Try opening the file again.'});
-    },type.startsWith('restore-')?3000:300000);
+    },type==='save-file'?10000:type.startsWith('restore-')||type==='resolve-drop'||type==='check-write'?3000:300000);
     desktopRequests.set(id,reply=>{clearTimeout(timer);resolve(reply);});
-    try{desktopHost.postMessage({type,id,fileId,...options});}
+    try{
+      const message={type,id,fileId,...options};
+      if(objects)desktopHost.postMessageWithAdditionalObjects(message,objects);
+      else desktopHost.postMessage(message);
+    }
     catch(e){
       desktopRequests.delete(id);
       clearTimeout(timer);
@@ -2792,7 +3187,22 @@ function desktopMessageFiles(event,allowText){
       typeof path==='string'&&typeof fileId==='string'&&/^[0-9a-f-]{36}$/i.test(fileId)?[{handle,path,fileId}]:[];
   });
 }
+function desktopDropItems(event){
+  const {paths,fileIds,indexes}=event.data,handles=event.additionalObjects||[];
+  const result=new Map();
+  if(![paths,fileIds,indexes].every(values=>Array.isArray(values)&&values.length===handles.length)||
+    handles.length>maxDesktopDropItems)return result;
+  for(const [i,handle] of Array.from(handles).entries()){
+    const index=indexes[i],path=paths[i],id=fileIds[i];
+    if(!Number.isInteger(index)||index<0||index>=maxDesktopDropItems||typeof path!=='string'||
+      typeof id!=='string'||!/^[0-9a-f-]{36}$/i.test(id))continue;
+    if(handle?.kind==='directory')result.set(index,{handle,path,directoryId:id});
+    else if(handle?.kind==='file'&&isMarkdownName(handle.name))result.set(index,{handle,path,fileId:id});
+  }
+  return result;
+}
 startup=loadSession(documentIntent);
+startup.then(()=>scheduleViewDiskCheck());
 if(desktopHost){
   const completedImports=new Map();
   const pendingImports=new Set();
@@ -2801,15 +3211,24 @@ if(desktopHost){
     const message=event.data;
     if(message?.type==='open-dialog'){await pickFiles();return;}
     if(!message||typeof message.id!=='string'||!/^[0-9a-f-]{36}$/i.test(message.id))return;
-    if(['restored-file','picked-files','restored-directory','picked-directory'].includes(message.type)){
+    if(['restored-file','picked-files','restored-directory','picked-directory','resolved-drop','write-result'].includes(message.type)){
       const finish=desktopRequests.get(message.id);
       if(finish){
         desktopRequests.delete(message.id);
+        if(message.type==='write-result'){
+          finish({result:message.result});
+          return;
+        }
+        if(message.type==='resolved-drop'){
+          finish({dropped:desktopDropItems(event)});
+          return;
+        }
         const handle=event.additionalObjects?.[0];
         const path=message.paths?.[0],directoryId=message.fileIds?.[0];
         const directory=handle?.kind==='directory'&&typeof path==='string'&&
           typeof directoryId==='string'&&/^[0-9a-f-]{36}$/i.test(directoryId)?{handle,path,directoryId}:null;
-        finish({files:desktopMessageFiles(event,true),directory,error:typeof message.error==='string'?message.error:''});
+        finish({files:desktopMessageFiles(event,true),directory,error:typeof message.error==='string'?message.error:'',
+          errorCode:typeof message.errorCode==='string'?message.errorCode:''});
       }
       return;
     }
@@ -2844,7 +3263,7 @@ if(desktopHost){
           if(doc!==activeDocument)return;
           if(isDirty(doc)&&(message.action==='save'||(autoSaveEnabled&&!doc.issue))){
             // The host can wait for a write but cannot grant browser permission on behalf of the user.
-            if(await checkWritePerm(doc.entry.handle))
+            if(doc.nativeWrite||await checkWritePerm(doc.entry.handle))
               await saveCurrentFile(message.action!=='save',doc);
           }
           if(doc!==activeDocument)return;

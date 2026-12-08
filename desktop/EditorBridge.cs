@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using System.Threading.Tasks;
+using System.Windows;
+using Microsoft.Win32;
 using Microsoft.Web.WebView2.Core;
 
 namespace MDFileEditor;
@@ -11,6 +13,9 @@ internal sealed class EditorBridge
 {
     private readonly CoreWebView2 core;
     private readonly CoreWebView2Environment environment;
+    private readonly Window owner;
+    private readonly RememberedFiles remembered;
+    private readonly RememberedFiles rememberedDirectories;
     private readonly Queue<LaunchBatch> waiting = new();
     private readonly HashSet<Guid> known = [];
     private readonly Queue<Guid> accepted = new();
@@ -21,12 +26,17 @@ internal sealed class EditorBridge
     private bool importsPaused;
     private TaskCompletionSource<string>? closeReply;
     private Guid closeId;
+    private bool pickerOpen;
     internal bool HasPendingImports => waiting.Count != 0;
+    internal bool CanOpenFromMenu => ready && !importsPaused && !pickerOpen && EditorContent.IsEditorPage(core.Source);
 
-    internal EditorBridge(CoreWebView2 core, CoreWebView2Environment environment)
+    internal EditorBridge(CoreWebView2 core, CoreWebView2Environment environment, Window owner)
     {
         this.core = core;
         this.environment = environment;
+        this.owner = owner;
+        remembered = new RememberedFiles(environment.UserDataFolder);
+        rememberedDirectories = new RememberedFiles(environment.UserDataFolder, directories: true);
         core.ContentLoading += (_, _) =>
         {
             ready = false;
@@ -76,6 +86,12 @@ internal sealed class EditorBridge
         DispatchNext();
     }
 
+    internal void OpenFromMenu()
+    {
+        if (CanOpenFromMenu)
+            core.PostWebMessageAsJson("""{"type":"open-dialog"}""");
+    }
+
     private void Receive(object? sender, CoreWebView2WebMessageReceivedEventArgs args)
     {
         if (!EditorContent.IsEditorPage(args.Source) || !EditorContent.IsEditorPage(core.Source))
@@ -93,12 +109,50 @@ internal sealed class EditorBridge
             if (type.GetString() == "ready")
             {
                 ready = true;
+                EditorReady?.Invoke();
                 DispatchNext();
+                return;
+            }
+            if (type.GetString() == "theme" && body.TryGetProperty("dark", out var dark) &&
+                dark.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            {
+                ThemeChanged?.Invoke(dark.GetBoolean());
                 return;
             }
             if (!body.TryGetProperty("id", out var id) || id.ValueKind != JsonValueKind.String || !id.TryGetGuid(out var requestId))
                 return;
-            if (type.GetString() == "imported" && waiting.TryPeek(out var first) && first.Id == requestId && deliveryAttempts > 0)
+            if (type.GetString() == "restore-file" && TryGetFileId(body, out var restoreId))
+                RestoreFile(requestId, restoreId);
+            else if (type.GetString() == "restore-directory" && TryGetFileId(body, out var directoryId))
+                RestoreDirectory(requestId, directoryId);
+            else if (type.GetString() == "forget-file" && ready && TryGetFileId(body, out var forgetId))
+                remembered.Forget(forgetId);
+            else if (type.GetString() == "forget-directory" && ready && TryGetFileId(body, out var forgetDirectoryId))
+                rememberedDirectories.Forget(forgetDirectoryId);
+            else if (type.GetString() == "pick-directory")
+            {
+                if (CanOpenFromMenu)
+                {
+                    pickerOpen = true;
+                    var folder = TryGetFileId(body, out var folderId) ? rememberedDirectories.Find(folderId) : null;
+                    _ = owner.Dispatcher.BeginInvoke(() => PickDirectory(requestId, folder));
+                }
+                else
+                    PostFileReply("picked-directory", requestId, [], [], [], "The folder picker is busy. Try again.");
+            }
+            else if (type.GetString() == "pick-files" && ready && !importsPaused && !pickerOpen)
+            {
+                pickerOpen = true;
+                var path = TryGetFileId(body, out var locateId) ? remembered.Find(locateId) : null;
+                var locating = body.TryGetProperty("locate", out var locate) && locate.ValueKind == JsonValueKind.True;
+                // WebView2 callbacks must return before a native modal dialog is shown.
+                _ = owner.Dispatcher.BeginInvoke(() => PickFiles(requestId, path, locating));
+            }
+            else if (type.GetString() == "pick-files")
+            {
+                PostFileReply("picked-files", requestId, [], [], [], "The file picker is busy. Try again.");
+            }
+            else if (type.GetString() == "imported" && waiting.TryPeek(out var first) && first.Id == requestId && deliveryAttempts > 0)
             {
                 if (!body.TryGetProperty("success", out var success) ||
                     success.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
@@ -123,6 +177,166 @@ internal sealed class EditorBridge
         catch (JsonException) { }
     }
 
+    private static bool TryGetFileId(JsonElement body, out Guid id)
+    {
+        id = Guid.Empty;
+        return body.TryGetProperty("fileId", out var value) && value.ValueKind == JsonValueKind.String &&
+            value.TryGetGuid(out id) && id != Guid.Empty;
+    }
+
+    private CoreWebView2FileSystemHandle OpenHandle(string path) =>
+        environment.CreateWebFileSystemFileHandle(path, CoreWebView2FileSystemHandlePermission.ReadWrite);
+
+    private void PostFileReply(string type, Guid id, List<object> handles, List<string> paths, List<Guid> fileIds, string? error = null)
+    {
+        if (!EditorContent.IsEditorPage(core.Source))
+            return;
+        try
+        {
+            var json = JsonSerializer.Serialize(new { type, id, paths, fileIds, error });
+            if (handles.Count == 0)
+                core.PostWebMessageAsJson(json);
+            else
+                core.PostWebMessageAsJson(json, handles);
+        }
+        catch (Exception ex) when (IsHandleError(ex)) { }
+    }
+
+    private void RestoreFile(Guid requestId, Guid fileId)
+    {
+        var path = remembered.Find(fileId);
+        if (path == null)
+        {
+            PostFileReply("restored-file", requestId, [], [], [], "This file is no longer remembered. Locate it to open it again.");
+            return;
+        }
+        try
+        {
+            if ((File.GetAttributes(path) & FileAttributes.Directory) != 0)
+                throw new FileNotFoundException();
+            PostFileReply("restored-file", requestId, [OpenHandle(path)], [path], [fileId]);
+        }
+        catch (Exception ex) when (IsHandleError(ex))
+        {
+            var message = ex is FileNotFoundException or DirectoryNotFoundException
+                ? "The file was moved or is no longer at its saved location."
+                : "Windows could not open the file at its saved location.";
+            PostFileReply("restored-file", requestId, [], [], [], message);
+        }
+    }
+
+    private CoreWebView2FileSystemHandle OpenDirectoryHandle(string path)
+    {
+        if ((File.GetAttributes(path) & FileAttributes.Directory) == 0)
+            throw new DirectoryNotFoundException();
+        return environment.CreateWebFileSystemDirectoryHandle(path, CoreWebView2FileSystemHandlePermission.ReadWrite);
+    }
+
+    private void RestoreDirectory(Guid requestId, Guid directoryId)
+    {
+        var path = rememberedDirectories.Find(directoryId);
+        if (path == null)
+        {
+            PostFileReply("restored-directory", requestId, [], [], [], "This folder is no longer remembered. Use Add directory to select it again.");
+            return;
+        }
+        try
+        {
+            PostFileReply("restored-directory", requestId, [OpenDirectoryHandle(path)], [path], [directoryId]);
+        }
+        catch (Exception ex) when (IsHandleError(ex))
+        {
+            var message = ex is FileNotFoundException or DirectoryNotFoundException
+                ? "The folder was moved or is no longer at its saved location."
+                : "Windows could not open the folder at its saved location.";
+            PostFileReply("restored-directory", requestId, [], [], [], message);
+        }
+    }
+
+    private void PickDirectory(Guid requestId, string? locatedPath)
+    {
+        try
+        {
+            if (!ready || importsPaused || !owner.IsLoaded || !EditorContent.IsEditorPage(core.Source))
+                return;
+            var dialog = new OpenFolderDialog { Title = "Add Markdown folder", AddToRecent = false };
+            if (locatedPath != null && Directory.Exists(locatedPath))
+                dialog.InitialDirectory = locatedPath;
+            if (dialog.ShowDialog(owner) != true)
+            {
+                PostFileReply("picked-directory", requestId, [], [], []);
+                return;
+            }
+            var path = RememberedFiles.NormalizeDirectory(dialog.FolderName);
+            if (path == null)
+                throw new InvalidOperationException();
+            var handle = OpenDirectoryHandle(path);
+            PostFileReply("picked-directory", requestId, [handle], [path], [rememberedDirectories.Add(path)]);
+        }
+        catch (Exception ex) when (IsHandleError(ex))
+        {
+            PostFileReply("picked-directory", requestId, [], [], [], "Windows could not open the folder. Check that it exists and you have access.");
+        }
+        finally { pickerOpen = false; }
+    }
+
+    private void PickFiles(Guid requestId, string? locatedPath, bool locating)
+    {
+        try
+        {
+            if (!ready || importsPaused || !owner.IsLoaded || !EditorContent.IsEditorPage(core.Source))
+                return;
+            var dialog = new OpenFileDialog
+            {
+                Title = locating ? "Locate Markdown file" : "Open Markdown files",
+                Filter = "Markdown and text (*.md;*.markdown;*.txt)|*.md;*.markdown;*.txt",
+                CheckFileExists = true,
+                Multiselect = !locating,
+                AddToRecent = false,
+            };
+            if (locatedPath != null)
+            {
+                var directory = Path.GetDirectoryName(locatedPath);
+                if (Directory.Exists(directory))
+                    dialog.InitialDirectory = directory!;
+                dialog.FileName = Path.GetFileName(locatedPath);
+            }
+            if (dialog.ShowDialog(owner) != true)
+            {
+                PostFileReply("picked-files", requestId, [], [], []);
+                return;
+            }
+            var handles = new List<object>();
+            var paths = new List<string>();
+            var fileIds = new List<Guid>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var selection in dialog.FileNames)
+            {
+                var path = RememberedFiles.Normalize(selection, allowText: true);
+                if (path == null || paths.Count >= LaunchBatch.MaxFiles || !seen.Add(path) || !File.Exists(path))
+                    continue;
+                try
+                {
+                    handles.Add(OpenHandle(path));
+                    paths.Add(path);
+                    fileIds.Add(remembered.Add(path));
+                }
+                catch (Exception ex) when (IsHandleError(ex)) { }
+            }
+            PostFileReply("picked-files", requestId, handles, paths, fileIds,
+                paths.Count == 0 ? "The selected files could not be opened." : null);
+        }
+        catch (Exception ex) when (IsHandleError(ex))
+        {
+            PostFileReply("picked-files", requestId, [], [], [], "The Windows file picker could not be opened.");
+        }
+        finally { pickerOpen = false; }
+    }
+
+    private static bool IsHandleError(Exception ex) =>
+        ex is ArgumentException or IOException or UnauthorizedAccessException or InvalidOperationException or
+            NotImplementedException or System.Runtime.InteropServices.COMException;
+
     private void DispatchNext()
     {
         if (!ready || importsPaused || inFlight != null || !waiting.TryPeek(out var batch) ||
@@ -131,23 +345,15 @@ internal sealed class EditorBridge
 
         var handles = new List<object>();
         var paths = new List<string>();
+        var fileIds = new List<Guid>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var skipped = batch.Skipped;
         foreach (var argument in batch.Paths)
         {
             try
             {
-                var extension = Path.GetExtension(argument);
-                if (!Path.IsPathFullyQualified(argument) || argument.StartsWith(@"\\?\", StringComparison.Ordinal) ||
-                    argument.StartsWith(@"\\.\", StringComparison.Ordinal) ||
-                    (!extension.Equals(".md", StringComparison.OrdinalIgnoreCase) &&
-                     !extension.Equals(".markdown", StringComparison.OrdinalIgnoreCase)))
-                {
-                    skipped++;
-                    continue;
-                }
-                var path = Path.GetFullPath(argument);
-                if (path.AsSpan(Path.GetPathRoot(path)?.Length ?? 0).Contains(':'))
+                var path = RememberedFiles.Normalize(argument, allowText: false);
+                if (path == null)
                 {
                     skipped++;
                     continue;
@@ -159,11 +365,11 @@ internal sealed class EditorBridge
                     skipped++;
                     continue;
                 }
-                handles.Add(environment.CreateWebFileSystemFileHandle(path, CoreWebView2FileSystemHandlePermission.ReadWrite));
+                handles.Add(OpenHandle(path));
                 paths.Add(path);
+                fileIds.Add(remembered.Add(path));
             }
-            catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or
-                NotImplementedException or System.Runtime.InteropServices.COMException)
+            catch (Exception ex) when (IsHandleError(ex))
             {
                 skipped++;
             }
@@ -173,7 +379,7 @@ internal sealed class EditorBridge
             return;
         try
         {
-            core.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "import", id = batch.Id, paths, skipped }), handles);
+            core.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "import", id = batch.Id, paths, fileIds, skipped }), handles);
             inFlight = batch;
             deliveryAttempts++;
             _ = WatchDeliveryAsync(batch, ++deliveryVersion);
@@ -207,4 +413,6 @@ internal sealed class EditorBridge
     }
 
     internal event Action<string>? ImportFailed;
+    internal event Action? EditorReady;
+    internal event Action<bool>? ThemeChanged;
 }

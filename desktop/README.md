@@ -19,6 +19,10 @@ Select one or more Markdown files and drag them onto the EXE. For the optional *
 
 The files appear in the sidebar. The editor opens the first readable file only when nothing is open. The app accepts up to 256 paths per launch; Explorer can impose a lower limit depending on path lengths. For larger selections, send smaller batches.
 
+The desktop **File > Open** menu and editor toolbar use the Windows picker. Files selected there or brought in through Explorer reopen automatically if still accessible. Older sessions may need **Locate file** once. To view the bundled notices, choose **Help > Third-Party Licenses**.
+
+The sidebar **+** uses the Windows folder picker. Folders added this way can reopen on demand after restart, and unloading a folder forgets its saved access without touching the files on disk.
+
 ## Release Verification
 
 The Step 5 candidate is 2,076,313 bytes. SHA-256: `fa53acb35c5b7e1de917d0550fae3dda25836f1b768a6b7fc3f90db1b388ff7f`.

@@ -1,6 +1,6 @@
 # MD File Editor Desktop Development Plan
 
-Status: The Step 5 release candidate is built and ready for local review. See the [verification results and remaining manual checks](desktop/README.md#release-verification) before public distribution.
+Status: The Step 5 release candidate is built for local review. Before public distribution, resolve the reported file access, permissions, and refresh issues in S6 and complete the [remaining manual checks](desktop/README.md#manual-checks-before-public-distribution). The CodeMirror 6 migration is a separate follow-up after S6.
 
 ## Release target
 
@@ -94,6 +94,32 @@ Use the WebView2 host's file-handle API to pass only the selected files to the t
 
 **Depends on S1 through S4.** Review the actual executable and results before any public distribution.
 
+## Step 6. Stabilize file access, permissions, and refresh
+
+**Story S6.** As a user returning to a file or folder, I can tell whether it is missing or needs permission, recover access with an explicit action, and refresh without losing my edits.
+
+**Technical approach.** Reproduce the reported issues before changing behavior. Compare the web edition and packaged WebView2 with disposable files opened by picker, drop, or Explorer where applicable. Check what changes after restart, when permission is denied or granted again, and when files are moved or modified outside the editor. Keep fixes in the file lifecycle; leave CodeMirror 5 in place so regressions can be attributed to the right change.
+
+**Acceptance.** Cover file refresh versus sidebar refresh, session restore, unavailable access, explicit regrant, and external save conflicts. Refresh should resync only loaded directories, never re-add an unloaded directory, and never replace a dirty draft without confirmation. Verify fixes in both editions and review the results before S7.
+
+**Depends on S5.** Use the current release candidate as a comparison. Review the fixes and regression checks as a separate change.
+
+**Restart recovery.** The Windows picker and Explorer open flow register only explicitly selected files with the desktop host. The editor stores opaque IDs alongside the existing session handles; the host issues fresh handles for these IDs on demand. Removing a file from the sidebar removes its host record without deleting the file. For a missing or inaccessible file, or a session saved by the old browser picker, use **Locate file** to recover. Test the native Open, close, and relaunch sequence with a disposable file, and verify removal, missing-file handling, and save-back without creating duplicates.
+
+**Add directory.** Desktop uses the Windows folder picker for **Add directory** and to recover access to an older folder. Only folders selected through the picker are remembered natively. A remembered folder can be reopened on demand after restart; unloading it removes the host record and Refresh does not re-add it. Browser mode retains its own folder picker. Check the actual Windows dialog with a disposable folder in addition to the packaged handle and refresh tests.
+
+## Step 7. Migrate the editor to CodeMirror 6
+
+**Story S7.** As a user, I can keep the same editing, preview, and file workflows while the app moves to a more actively maintained editor.
+
+**Technical approach.** Build a small local bundle of the CodeMirror 6 modules needed for today's plain-text editing. Reuse it in the single HTML deliverable and as an embedded asset in the single EXE. No CDN is needed for the editor bundle, and the Windows build must keep its existing content security policy and offline behavior. First prove this works with CodeMirror's generated styles under the existing policy. Adapt the shared editor's text updates, history, selection, key bindings, and scroll measurements to the new API. Keep Marked, DOMPurify, and the file-access contracts unchanged. Markdown syntax coloring in the Edit pane is out of scope. See the [upstream migration guide](https://codemirror.net/docs/migration/) and [bundling example](https://codemirror.net/examples/bundle/).
+
+**Acceptance.** Verify typing, paste, wrapping and line numbers, undo and redo (including history isolation between files), list continuation, and keyboard shortcuts. Check live preview and heading-based scroll lock in both directions on long documents, including after a pane resize. Check themes, split reading view, and the S6 file regression cases in standalone HTML and a copy-only EXE. Confirm the desktop editor makes no new external requests and the web editor bundle is loaded locally. Compare bundle size and long-file responsiveness against S6.
+
+**Licensing and security gate.** Pin the editor modules and build tools in the lockfile. Inventory the modules and transitive dependencies actually shipped, check provenance and advisories, and carry the required notices in both deliverables. Review the bundle and regression results before replacing CodeMirror 5 in the release candidate.
+
+**Depends on S6.** Implement after the file-workflow fixes pass review. The CodeMirror 5 GitHub repository was archived after [the project moved to Forgejo](https://discuss.codemirror.net/t/codemirrors-migration-to-forgejo/9706); the reason for migrating is that version 6 is the [more actively maintained editor](https://github.com/codemirror/codemirror5#readme).
+
 ## Dependency security and redistribution
 
 ### Verified redistribution terms
@@ -104,7 +130,7 @@ The app does not redistribute .NET/WPF or Evergreen WebView2. The notices below 
 | --- | --- |
 | .NET app host `10.0.15` | The framework-dependent launcher is MIT. Embed its `LICENSE.TXT` and `THIRD-PARTY-NOTICES.TXT`. It locates the separately installed .NET Desktop Runtime. [App host package](https://www.nuget.org/packages/Microsoft.NETCore.App.Host.win-x64/10.0.15) |
 | WebView2 SDK managed assemblies and x64 loader, candidate `1.0.4370.26` | BSD-3-Clause terms. Keep the complete `LICENSE.txt` and `NOTICE.txt` from the package, including the listed ANTLR and StringTemplate notices. Do not imply Microsoft or contributor endorsement. The installed Evergreen runtime is a separate Microsoft product and is not redistributed here. Bundling an installer or a runtime later requires separate review. [SDK package license](https://packages.nuget.org/packages/Microsoft.Web.WebView2/1.0.4370.26/License), [SDK and runtime distribution](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution) |
-| CodeMirror `5.65.21` (core JS/CSS only); GitHub Markdown CSS `5.5.1` | MIT. Include each package's copyright, permission text, and disclaimer. Do not load the archived CodeMirror Markdown mode. [CodeMirror license](https://github.com/codemirror/codemirror5/blob/master/LICENSE), [GitHub Markdown CSS license](https://github.com/sindresorhus/github-markdown-css/blob/v5.5.1/license) |
+| CodeMirror `5.65.21` (core JS/CSS only); GitHub Markdown CSS `5.5.1` | MIT. Include each package's copyright, permission text, and disclaimer. Do not load the CodeMirror 5 Markdown mode. [CodeMirror license](https://github.com/codemirror/codemirror5/blob/master/LICENSE), [GitHub Markdown CSS license](https://github.com/sindresorhus/github-markdown-css/blob/v5.5.1/license) |
 | Marked `9.1.6` | MIT, with a separate original Markdown notice in the exact npm package. Copy the complete `LICENSE.md`, including John Gruber's copyright, binary redistribution conditions, and disclaimer. The minified script banner alone is insufficient. [Versioned npm archive](https://registry.npmjs.org/marked/-/marked-9.1.6.tgz), [Marked license information](https://marked.js.org/license) |
 | Highlight.js `11.9.0` browser bundle and `styles/github.min.css` / `styles/github-dark.min.css` | BSD-3-Clause for the official CDN asset package. Carry its full license and preserve bundled language and theme notices. The themes credit GitHub and link to Primer syntax themes; preserve those credits and include the referenced Primer MIT notice when shipping these themes. No endorsement without permission. [Highlight.js license](https://github.com/highlightjs/highlight.js/blob/11.9.0/LICENSE), [Primer light license](https://github.com/primer/github-syntax-light/blob/master/LICENSE), [Primer dark license](https://github.com/primer/github-syntax-dark/blob/master/LICENSE) |
 | DOMPurify `3.5.1` | Use the Apache-2.0 option. Bundle the unmodified upstream file and its license, retain attribution, and mark any future changes. [DOMPurify licensing](https://github.com/cure53/DOMPurify#license), [Apache-2.0 redistribution](https://www.apache.org/licenses/LICENSE-2.0) |
@@ -124,7 +150,7 @@ Include build dependencies in advisory checks and inspect current upstream advis
 
 ## Sequencing and subagent assignments
 
-Planned review order is **S1 > S2 > S3 > S4 > S5**. Stop after each step to present the artifact or diff, checks run, unresolved issues, and any decision needed before proceeding. Wait for approval before implementation of the next step. Parallel tasks below run within the approved step.
+Planned review order is **S1 > S2 > S3 > S4 > S5 > S6 > S7**. Stop after each step to present the artifact or diff, checks run, unresolved issues, and any decision needed before proceeding. Wait for approval before implementation of the next step. Parallel tasks below run within the approved step.
 
 | Step | Work that can run in parallel | Dependency and merge point |
 | --- | --- | --- |
@@ -133,5 +159,7 @@ Planned review order is **S1 > S2 > S3 > S4 > S5**. Stop after each step to pres
 | S3 | Editor agent owns the shared import and document lifecycle edits. Verification agent owns regression fixtures for drop, delayed writes, external save conflicts, and restore. | Keep shared HTML edits under one owner. Browser testing can start before the desktop build is ready. Review the batch contract before S4. |
 | S4 | Host agent owns argument parsing, instance forwarding, and WebView2 handle delivery. Editor agent owns receiving the batch and passing it to the shared importer. | Agree on the message shape, readiness signal, and error handling before implementation. Integrate and exercise both sides together after the host and editor changes land. |
 | S5 | Verification agent checks the release build on Windows. Documentation agent writes the build and shortcut instructions. Licensing reviewer checks the shipped inventory and notices. | Review the same release artifact and reconcile findings before handoff. |
+| S6 | Verification can reproduce issues in the browser and desktop independently. One implementation owner handles shared file lifecycle changes. | Agree on reproductions and expected outcomes before editing. Review the regression results as the baseline for S7. |
+| S7 | A build and licensing reviewer can prepare the minimal bundle and dependency inventory while the editor owner adapts the UI. Verification can prepare tests against the S6 baseline. | Agree on the bundle interface before integration. Review both single-file outputs, offline behavior, notices, and regression results together. |
 
 Assign each changed file to one workstream at a time. Subagents can prepare tests or review contracts independently. The integrating agent owns cross-component changes, final verification, and reporting at each review gate.

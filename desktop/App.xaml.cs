@@ -2,11 +2,35 @@ using System;
 using System.IO;
 using System.Threading;
 using System.Windows;
+using System.Windows.Media;
 
 namespace MDFileEditor;
 
 public partial class App : Application
 {
+    internal void ApplyEditorTheme(bool dark)
+    {
+#pragma warning disable WPF0001
+        ThemeMode = SystemParameters.HighContrast ? ThemeMode.System : dark ? ThemeMode.Dark : ThemeMode.Light;
+#pragma warning restore WPF0001
+        Resources["ShellBackground"] = ShellBrush(dark, 0x0B0D13, 0xF2F4FB, SystemColors.WindowBrush);
+        Resources["ShellSurface"] = ShellBrush(dark, 0x10131E, 0xFFFFFF, SystemColors.WindowBrush);
+        Resources["ShellBorder"] = ShellBrush(dark, 0x212540, 0xD0D6EA, SystemColors.WindowTextBrush);
+        Resources["ShellText"] = ShellBrush(dark, 0xD8E0F5, 0x131828, SystemColors.WindowTextBrush);
+        Resources["ShellMuted"] = ShellBrush(dark, 0x8894B2, 0x5D6782, SystemColors.WindowTextBrush);
+        Resources["ShellHover"] = ShellBrush(dark, 0x1D2236, 0xDDE2F5, SystemColors.ControlBrush);
+    }
+
+    private static Brush ShellBrush(bool dark, int night, int day, Brush highContrast)
+    {
+        if (SystemParameters.HighContrast)
+            return highContrast;
+        var rgb = dark ? night : day;
+        var brush = new SolidColorBrush(Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
+        brush.Freeze();
+        return brush;
+    }
+
     private InstanceChannel? instance;
     private readonly CancellationTokenSource stopping = new();
 

@@ -2,18 +2,70 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:wv="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
-        Title="MD File Editor" Width="1080" Height="720"
+        x:Name="ShellWindow" Title="MD File Editor" Width="1080" Height="720"
+        Icon="MDFileEditor.ico"
         MinWidth="360" MinHeight="260" WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource ShellBackground}" Foreground="{DynamicResource ShellText}"
         ContentRendered="InitializePreview">
-    <DockPanel>
-        <Border DockPanel.Dock="Top" Padding="12,8" BorderThickness="0,0,0,1"
-                BorderBrush="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}">
-            <DockPanel>
-                <Button DockPanel.Dock="Right" Padding="12,4" Content="_Licenses" Click="ShowLicenses" />
-                <TextBlock x:Name="RuntimeStatus" VerticalAlignment="Center" TextWrapping="Wrap"
-                           Margin="0,0,12,0" Text="Starting WebView2..." AutomationProperties.LiveSetting="Polite" />
-            </DockPanel>
+    <Window.CommandBindings>
+        <CommandBinding Command="ApplicationCommands.Open" Executed="OpenFromMenu" CanExecute="CanOpenFromMenu" />
+    </Window.CommandBindings>
+    <Window.Resources>
+        <Style x:Key="CompactMenuHeader" TargetType="{x:Type MenuItem}">
+            <Setter Property="Foreground" Value="{DynamicResource ShellText}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="MinHeight" Value="24" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type MenuItem}">
+                        <Grid Background="Transparent" SnapsToDevicePixels="True">
+                            <Border x:Name="HeaderSurface" Padding="{TemplateBinding Padding}"
+                                    Background="Transparent" CornerRadius="3">
+                                <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"
+                                                  VerticalAlignment="Center" HorizontalAlignment="Center" />
+                            </Border>
+                            <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True"
+                                   Focusable="False" IsOpen="{TemplateBinding IsSubmenuOpen}">
+                                <Border Padding="3" Background="{DynamicResource ShellSurface}"
+                                        BorderBrush="{DynamicResource ShellBorder}" BorderThickness="1"
+                                        CornerRadius="4">
+                                    <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle" />
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="HeaderSurface" Property="Background" Value="{DynamicResource ShellHover}" />
+                            </Trigger>
+                            <Trigger Property="IsSubmenuOpen" Value="True">
+                                <Setter TargetName="HeaderSurface" Property="Background" Value="{DynamicResource ShellHover}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+    <DockPanel UseLayoutRounding="True">
+        <Border DockPanel.Dock="Top" Padding="4,0" BorderThickness="0,0,0,1"
+                Background="{DynamicResource ShellSurface}" BorderBrush="{DynamicResource ShellBorder}">
+            <Menu Padding="0" Background="Transparent" Foreground="{DynamicResource ShellText}"
+                  AutomationProperties.Name="Application menu">
+                <MenuItem Header="_File" Style="{StaticResource CompactMenuHeader}">
+                    <MenuItem Header="_Open..." Command="ApplicationCommands.Open"
+                              CommandTarget="{Binding ElementName=ShellWindow}" />
+                    <Separator />
+                    <MenuItem Header="E_xit" Click="ExitFromMenu" />
+                </MenuItem>
+                <MenuItem Header="_Help" Style="{StaticResource CompactMenuHeader}">
+                    <MenuItem Header="_Third-Party Licenses" Click="ShowLicenses" />
+                </MenuItem>
+            </Menu>
         </Border>
+        <TextBlock DockPanel.Dock="Top" x:Name="RuntimeStatus" Foreground="{DynamicResource ShellMuted}"
+                   Margin="12,6" TextWrapping="Wrap" Text="Starting WebView2..."
+                   AutomationProperties.LiveSetting="Polite" />
         <Grid>
             <wv:WebView2 x:Name="Preview" Visibility="Hidden" />
             <TextBlock x:Name="StartupError" Margin="24" TextWrapping="Wrap" Visibility="Collapsed" />

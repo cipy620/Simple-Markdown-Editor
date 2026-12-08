@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using System.Windows.Input;
 using Microsoft.Web.WebView2.Core;
 
 namespace MDFileEditor;
@@ -16,7 +17,11 @@ public partial class MainWindow : Window
     private bool checkingClose;
     private bool startupFailed;
 
-    public MainWindow() => InitializeComponent();
+    public MainWindow()
+    {
+        ((App)Application.Current).ApplyEditorTheme(dark: true);
+        InitializeComponent();
+    }
 
     internal bool AcceptLaunch(LaunchBatch batch)
     {
@@ -63,15 +68,18 @@ public partial class MainWindow : Window
             core.Settings.AreDevToolsEnabled = false;
             core.Settings.AreDefaultContextMenusEnabled = false;
             content.Attach(core);
-            bridge = new EditorBridge(core, environment);
-            bridge.ImportFailed += message => RuntimeStatus.Text = message;
+            bridge = new EditorBridge(core, environment, this);
+            bridge.ImportFailed += ShowRuntimeStatus;
+            bridge.EditorReady += CommandManager.InvalidateRequerySuggested;
+            bridge.ThemeChanged += ((App)Application.Current).ApplyEditorTheme;
             while (pendingLaunches.TryDequeue(out var request))
                 bridge.Enqueue(request);
             core.NavigationCompleted += (_, args) =>
             {
                 if (args.IsSuccess)
                 {
-                    RuntimeStatus.Text = $"WebView2 {environment.BrowserVersionString}";
+                    if (RuntimeStatus.Text == "Starting WebView2...")
+                        RuntimeStatus.Visibility = Visibility.Collapsed;
                     Preview.Visibility = Visibility.Visible;
                 }
                 else if (args.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
@@ -96,11 +104,25 @@ public partial class MainWindow : Window
     private void ShowStartupError(string message)
     {
         startupFailed = true;
-        RuntimeStatus.Text = "Editor unavailable";
+        RuntimeStatus.Visibility = Visibility.Collapsed;
+        CommandManager.InvalidateRequerySuggested();
         Preview.Visibility = Visibility.Hidden;
         StartupError.Text = message;
         StartupError.Visibility = Visibility.Visible;
     }
+
+    private void ShowRuntimeStatus(string message)
+    {
+        RuntimeStatus.Text = message;
+        RuntimeStatus.Visibility = Visibility.Visible;
+    }
+
+    private void CanOpenFromMenu(object sender, CanExecuteRoutedEventArgs e) =>
+        e.CanExecute = !startupFailed && bridge?.CanOpenFromMenu == true;
+
+    private void OpenFromMenu(object sender, ExecutedRoutedEventArgs e) => bridge?.OpenFromMenu();
+
+    private void ExitFromMenu(object sender, RoutedEventArgs e) => Close();
 
     private void ShowLicenses(object sender, RoutedEventArgs e) => new LicensesWindow { Owner = this }.ShowDialog();
 
@@ -112,7 +134,7 @@ public partial class MainWindow : Window
         if (pendingLaunches.Count != 0 || bridge?.HasPendingImports == true)
         {
             e.Cancel = true;
-            RuntimeStatus.Text = "Adding selected files. Try closing again in a moment.";
+            ShowRuntimeStatus("Adding selected files. Try closing again in a moment.");
             return;
         }
         if (bridge == null)
@@ -142,7 +164,7 @@ public partial class MainWindow : Window
                 MessageBox.Show(this, "The file could not be saved. Your edits are still open.", "MD File Editor",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
             else if (result == "cancel")
-                RuntimeStatus.Text = "The editor did not confirm it was safe to close. Try again.";
+                ShowRuntimeStatus("The editor did not confirm it was safe to close. Try again.");
         }
         finally
         {

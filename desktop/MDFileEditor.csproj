@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <Resource Include="$(ApplicationIcon)" />
+    <EmbeddedResource Include="../README.md" LogicalName="Help.Readme" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="[$(WebView2SdkVersion)]" GeneratePathProperty="true" />
     <PackageDownload Include="Microsoft.NETCore.App.Host.$(RuntimeIdentifier)" Version="[10.0.15]" />
   </ItemGroup>

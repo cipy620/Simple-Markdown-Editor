@@ -16,6 +16,8 @@ public partial class MainWindow : Window
     private bool closeApproved;
     private bool checkingClose;
     private bool startupFailed;
+    private static string DefaultProfilePath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MDFileEditor", "WebView2");
 
     public MainWindow()
     {
@@ -51,9 +53,7 @@ public partial class MainWindow : Window
 
         try
         {
-            var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "MDFileEditor", "WebView2");
-            var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: profile);
+            var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: DefaultProfilePath);
             if (!IsLoaded)
                 return;
 
@@ -125,6 +125,12 @@ public partial class MainWindow : Window
     private void ExitFromMenu(object sender, RoutedEventArgs e) => Close();
 
     private void ShowLicenses(object sender, RoutedEventArgs e) => new LicensesWindow { Owner = this }.ShowDialog();
+
+    private void ShowDataHelp(object sender, RoutedEventArgs e)
+    {
+        var profile = Preview.CoreWebView2?.Environment.UserDataFolder ?? DefaultProfilePath;
+        new DataHelpWindow(profile) { Owner = this }.ShowDialog();
+    }
 
     protected override async void OnClosing(CancelEventArgs e)
     {

@@ -23,6 +23,8 @@ The desktop **File > Open** menu and editor toolbar use the Windows picker. File
 
 The sidebar **+** uses the Windows folder picker. Folders added this way can reopen on demand after restart, and unloading a folder forgets its saved access without touching the files on disk.
 
+See [Clear app data](../README.md#clear-app-data) or **Help > Clear App Data** for instructions to reset the desktop or web edition.
+
 ## Release Verification
 
 The Step 5 candidate is 2,076,313 bytes. SHA-256: `fa53acb35c5b7e1de917d0550fae3dda25836f1b768a6b7fc3f90db1b388ff7f`.

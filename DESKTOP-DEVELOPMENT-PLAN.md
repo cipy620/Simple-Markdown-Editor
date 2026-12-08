@@ -108,6 +108,8 @@ Use the WebView2 host's file-handle API to pass only the selected files to the t
 
 **Add directory.** Desktop uses the Windows folder picker for **Add directory** and to recover access to an older folder. Only folders selected through the picker are remembered natively. A remembered folder can be reopened on demand after restart; unloading it removes the host record and Refresh does not re-add it. Browser mode retains its own folder picker. Check the actual Windows dialog with a disposable folder in addition to the packaged handle and refresh tests.
 
+**Local data cleanup.** The root README documents how to clear the desktop profile, the .NET extraction cache, and the web editor's saved state in Chrome without deleting Markdown files. **Help > Clear App Data** shows the same guide offline and displays the profile and cache locations for the running EXE, including whether the extraction override is set. The guide performs no deletion. Verify both default and custom cache locations and confirm the guide matches the README.
+
 ## Step 7. Migrate the editor to CodeMirror 6
 
 **Story S7.** As a user, I can keep the same editing, preview, and file workflows while the app moves to a more actively maintained editor.

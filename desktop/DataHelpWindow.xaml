@@ -1,0 +1,14 @@
+<Window x:Class="MDFileEditor.DataHelpWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Clear App Data" Width="690" Height="580" MinWidth="360" MinHeight="280"
+        Icon="MDFileEditor.ico"
+        Background="{DynamicResource ShellBackground}" Foreground="{DynamicResource ShellText}"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <DockPanel Margin="16" UseLayoutRounding="True">
+        <Button DockPanel.Dock="Bottom" Content="_Close" IsCancel="True" HorizontalAlignment="Right"
+                Padding="14,4" Margin="0,12,0,0" />
+        <FlowDocumentScrollViewer x:Name="Guide" Background="{DynamicResource ShellSurface}"
+                                  VerticalScrollBarVisibility="Auto" AutomationProperties.Name="App data cleanup guide" />
+    </DockPanel>
+</Window>

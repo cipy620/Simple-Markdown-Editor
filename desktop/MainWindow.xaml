@@ -59,6 +59,7 @@
                     <MenuItem Header="E_xit" Click="ExitFromMenu" />
                 </MenuItem>
                 <MenuItem Header="_Help" Style="{StaticResource CompactMenuHeader}">
+                    <MenuItem Header="_Clear App Data..." Click="ShowDataHelp" />
                     <MenuItem Header="_Third-Party Licenses" Click="ShowLicenses" />
                 </MenuItem>
             </Menu>
